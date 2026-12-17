@@ -19,7 +19,7 @@ type Sdk = {
 };
 
 const INVITE_DAYS = 14;
-const REDIRECT_FLAG = 'somegoodski-signin-redirect';
+const PENDING_FLAG = 'somegoodski-signin-pending'; // set while Google's window is open
 let sdk: Promise<Sdk> | null = null;
 let ready: Sdk | null = null; // set once loaded, so sign-in can open its popup without waiting
 
@@ -27,13 +27,12 @@ let ready: Sdk | null = null; // set once loaded, so sign-in can open its popup 
 export function loadFirebase(): Promise<Sdk> {
   if (!isFirebaseConfigured) return Promise.reject(new Error('Collaboration isn’t set up yet (missing Firebase config).'));
   sdk ??= (async () => {
-    const [{ initializeApp }, fa, fs] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
+    const [{ initializeApp }, fa, fs, ac] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore'), import('firebase/app-check')]);
     const app = initializeApp(firebaseConfig);
     // App Check first: every Firestore and Auth request then carries proof it came from this site
-    if (appCheckSiteKey) {
-      const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check');
-      initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
-    }
+    const appCheck = appCheckSiteKey
+      ? ac.initializeAppCheck(app, { provider: new ac.ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true })
+      : null;
     const auth = fa.getAuth(app);
     const db = fs.getFirestore(app);
     const loaded = { auth, db, fa, fs };
@@ -41,22 +40,30 @@ export function loadFirebase(): Promise<Sdk> {
       useCollab.getState().setUser(u ? { uid: u.uid, name: u.displayName ?? u.email ?? 'Planner', email: u.email ?? '', photo: u.photoURL } : null);
       setBackend(u ? firestoreBackend(loaded) : null);
     });
-    // coming back from a redirect sign-in: collect its result (onAuthStateChanged then fires)
-    if (sessionStorage.getItem(REDIRECT_FLAG)) {
-      fa.getRedirectResult(auth)
-        .catch((e) => console.warn('[firebase] redirect sign-in', e))
-        .finally(() => sessionStorage.removeItem(REDIRECT_FLAG));
+    // the page was reloaded while Google's window was open (phones drop background tabs to save memory)
+    if (sessionStorage.getItem(PENDING_FLAG)) {
+      sessionStorage.removeItem(PENDING_FLAG);
+      void auth.authStateReady().then(() => {
+        if (!auth.currentUser) alert('Your phone reloaded this page while the Google window was open, so the sign-in was lost. Please try again. (page-reloaded)');
+      });
     }
+    // the popup waits for an App Check token; fetch it now, as phones block popups opened after a delay
+    const token = appCheck ? ac.getToken(appCheck).catch((e) => console.warn('[firebase] app check', e)) : null;
+    void Promise.race([token, new Promise((r) => setTimeout(r, 6000))]).then(() => useCollab.setState({ signInReady: true }));
     ready = loaded;
     return loaded;
-  })();
+  })().catch((e) => {
+    sdk = null; // e.g. offline: let the next tap try again
+    useCollab.setState({ signInReady: true });
+    throw e;
+  });
   return sdk;
 }
 
 /** Loads Firebase at startup only if this person has collaborated before (or is mid sign-in). */
 export function initCollab() {
   const c = useCollab.getState();
-  const midSignIn = typeof sessionStorage !== 'undefined' && Boolean(sessionStorage.getItem(REDIRECT_FLAG));
+  const midSignIn = typeof sessionStorage !== 'undefined' && Boolean(sessionStorage.getItem(PENDING_FLAG));
   if (isFirebaseConfigured && (c.signedInBefore || midSignIn || Object.keys(c.shared).length)) void loadFirebase().catch((e) => console.warn('[firebase]', e));
   else useCollab.setState({ authReady: true });
 }
@@ -67,25 +74,27 @@ export function preloadFirebase() {
 }
 
 /**
- * Google sign-in. Phones only allow a popup opened right in the tap, so when Firebase is already
- * loaded nothing here waits before opening it. If the popup is blocked anyway, fall back to a
- * full-page redirect (finished by loadFirebase after coming back).
+ * Google sign-in, always in a popup. There is no full-page redirect fallback: phone browsers keep
+ * storage apart per site, so with the Firebase domain differing from ours the result of a redirect
+ * gets lost and you come back signed out. Every failure says so, except a second tap.
  */
 export async function signIn(): Promise<void> {
   const { auth, fa } = ready ?? (await loadFirebase());
   const provider = new fa.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
+  sessionStorage.setItem(PENDING_FLAG, '1');
   try {
     await fa.signInWithPopup(auth, provider);
   } catch (e) {
     const code = (e as { code?: string }).code ?? '';
-    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-      sessionStorage.setItem(REDIRECT_FLAG, '1');
-      return fa.signInWithRedirect(auth, provider);
-    }
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+    if (auth.currentUser || code === 'auth/cancelled-popup-request') return;
+    if (code === 'auth/popup-blocked') throw new Error('Your browser blocked the Google window. Allow pop-ups for this site, then tap Sign in again.');
+    if (code === 'auth/operation-not-supported-in-this-environment') throw new Error('Google sign-in doesn’t work in this browser. Open the site in Chrome or Safari instead.');
+    if (code === 'auth/popup-closed-by-user') throw new Error('The Google window closed before this page got the sign-in, so you’re not signed in. Please try again. (popup-closed)');
     if (code === 'auth/unauthorized-domain') throw new Error(`This site (${location.hostname}) isn’t an authorized domain in Firebase Authentication yet.`);
     throw e;
+  } finally {
+    sessionStorage.removeItem(PENDING_FLAG);
   }
 }
 

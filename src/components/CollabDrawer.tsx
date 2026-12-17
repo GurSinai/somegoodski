@@ -73,8 +73,8 @@ export default function CollabDrawer({ open, onClose }: { open: boolean; onClose
         <section className="space-y-3 rounded-2xl bg-slate-50/80 p-4">
           <div className="font-bold">Sign in to share live</div>
           <p className="text-xs text-slate-500">Your partner signs in too, then opens your invite link. Only people you invite can see a shared vacation.</p>
-          <Button variant="primary" disabled={busy === 'signin'} onClick={() => run('signin', signIn)}>
-            {busy === 'signin' ? <Loader2 size={15} className="animate-spin" /> : <GoogleMark />} Sign in with Google
+          <Button variant="primary" disabled={busy === 'signin' || !c.signInReady} onClick={() => run('signin', signIn)}>
+            {busy === 'signin' || !c.signInReady ? <Loader2 size={15} className="animate-spin" /> : <GoogleMark />} Sign in with Google
           </Button>
         </section>
       ) : (

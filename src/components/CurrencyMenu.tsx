@@ -42,7 +42,7 @@ export default function CurrencyMenu() {
     <div className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:border-slate-300"
+        className="flex items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:border-slate-300"
         title="Display currency and exchange rates"
       >
         {symbolOf(currency)} {currency} <ChevronDown size={12} />

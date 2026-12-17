@@ -25,6 +25,8 @@ export default function ShareControl({ vacationId }: { vacationId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vacationId, Boolean(entry)]);
 
+  const warming = isFirebaseConfigured && !c.user && !c.signInReady;
+
   const fileButton = (
     <button onClick={() => exportVacationFile(vacationId)} className="rounded-full p-2 text-white/70 hover:bg-white/20 hover:text-white" title="Export vacation file (send it to a partner who imports it)">
       <FileDown size={16} />
@@ -48,7 +50,7 @@ export default function ShareControl({ vacationId }: { vacationId: string }) {
     setBusy(true);
     try {
       if (!useCollab.getState().user) await signIn();
-      if (!useCollab.getState().user) return; // sign-in closed or redirected
+      if (!useCollab.getState().user) return; // sign-in already open
       await shareVacation(vacationId);
     } catch (e) {
       alert(`Could not share: ${(e as Error).message}`);
@@ -58,8 +60,8 @@ export default function ShareControl({ vacationId }: { vacationId: string }) {
   };
   return (
     <div className="flex items-center gap-1.5">
-      <button onClick={share} disabled={busy} className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-900 shadow-sm hover:bg-sky-50">
-        {busy ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />} Share with partner
+      <button onClick={share} disabled={busy || warming} className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-900 shadow-sm hover:bg-sky-50">
+        {busy || warming ? <Loader2 size={13} className="animate-spin" /> : <Share2 size={13} />} Share with partner
       </button>
       {fileButton}
     </div>

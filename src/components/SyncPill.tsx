@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useCollab } from '../collab/useCollab';
 import { cx } from '../lib/util';
 import CollabDrawer from './CollabDrawer';
+import { Avatar } from './ui';
 
 /** Header control: sync status, recent changes from your partner, and the sharing settings. */
 export default function SyncPill() {
@@ -12,7 +13,9 @@ export default function SyncPill() {
   const [open, setOpen] = useState(false);
   const sharing = Boolean(c.user) && Object.keys(c.shared).length > 0;
 
-  const look = !sharing
+  const look = !sharing && c.user
+    ? { icon: <Avatar name={c.user.name} color="#0ea5e9" size={20} />, label: 'Signed in', cls: 'bg-sky-50 text-sky-700' }
+    : !sharing
     ? { icon: <Users2 size={15} />, label: 'Plan together', cls: 'text-slate-500 hover:bg-slate-100' }
     : c.status === 'syncing'
       ? { icon: <Loader2 size={15} className="animate-spin" />, label: 'Syncing', cls: 'bg-sky-50 text-sky-700' }
@@ -30,7 +33,7 @@ export default function SyncPill() {
 
   return (
     <div className="relative">
-      <button onClick={onClick} className={cx('relative flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition', look.cls)} title="Plan together with another planner">
+      <button onClick={onClick} className={cx('relative flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition', look.cls)} title={c.user ? `Plan together · signed in as ${c.user.name}` : 'Plan together with another planner'}>
         {look.icon}
         <span className="hidden sm:inline">{look.label}</span>
         {c.unread > 0 && (

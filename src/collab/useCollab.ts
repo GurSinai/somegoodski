@@ -39,6 +39,7 @@ interface CollabState {
   // not persisted
   user: CollabUser | null;
   authReady: boolean;
+  signInReady: boolean; // Firebase is warmed up, so tapping sign-in opens Google's window at once
   status: SyncStatus;
   error: string | null;
   waiting: number; // shared vacations with local changes not yet saved
@@ -70,6 +71,7 @@ export const useCollab = create<CollabState>()(
       unread: 0,
       user: null,
       authReady: false,
+      signInReady: false,
       status: 'off',
       error: null,
       waiting: 0,

@@ -12,6 +12,7 @@ export default function JoinPage() {
   const { vacationId = '', code = '' } = useParams();
   const user = useCollab((s) => s.user);
   const authReady = useCollab((s) => s.authReady);
+  const signInReady = useCollab((s) => s.signInReady);
   const alreadyHere = useCollab((s) => Boolean(s.shared[vacationId]));
   const navigate = useNavigate();
   const [invite, setInvite] = useState<InvitePreview | null | undefined>(undefined);
@@ -48,8 +49,8 @@ export default function JoinPage() {
       return (
         <>
           <p className="mb-4 text-sm text-slate-500">You’ve been invited to plan a ski vacation together. Sign in with Google to see the invite.</p>
-          <Button variant="primary" disabled={busy} onClick={() => { setBusy(true); signIn().catch((e) => setError((e as Error).message)).finally(() => setBusy(false)); }}>
-            {busy && <Loader2 size={15} className="animate-spin" />} Sign in with Google
+          <Button variant="primary" disabled={busy || !signInReady} onClick={() => { setBusy(true); setError(null); signIn().catch((e) => setError((e as Error).message)).finally(() => setBusy(false)); }}>
+            {(busy || !signInReady) && <Loader2 size={15} className="animate-spin" />} Sign in with Google
           </Button>
         </>
       );
