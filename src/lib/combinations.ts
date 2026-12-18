@@ -18,6 +18,7 @@ export interface FriendCost {
   luggage: number; // their share of trolleys / checked bags
   transfer: number;
   hotel: number;
+  stay: HotelOption | null; // where this friend sleeps: their own pick, else the group's hotel
   pass: SkiPassOption | null;
   skiPass: number;
   quote: ShopQuote | null; // null = no stores entered yet
@@ -38,8 +39,8 @@ export interface Combo {
   leaveAirport: string; // and flies home from (another one = a transfer at each end)
   outbound: FlightOption | null;
   ret: FlightOption | null;
-  transfer: TransferOption | null; // from the airport you land at (the whole round trip when you leave from the same one)
-  transferBack: TransferOption | null; // to the airport you fly home from, when it's a different one
+  transfer: TransferOption | null; // from the airport you land at (both ways when it also covers the way home)
+  transferBack: TransferOption | null; // to the airport you fly home from, when `transfer` doesn't take you there
   hotel: HotelOption | null;
   costs: FriendCost[];
   groupTotal: Range;
@@ -66,7 +67,42 @@ export function transferPerPerson(t: TransferOption, people: number): number {
 }
 
 /** A transfer's cost per person for `legs` directions (2 = there and back). */
-export const transferCost = (t: TransferOption, people: number, legs: 1 | 2) => transferPerPerson(t, people) * (t.oneWay ? legs : legs / 2);
+export const transferCost = (t: TransferOption, people: number, legs: 1 | 2) =>
+  t.route === 'arrive' || t.route === 'depart' ? transferPerPerson(t, people)
+  : t.route === 'round' ? transferPerPerson(t, people) * (legs / 2)
+  : transferPerPerson(t, people) * (t.oneWay ? legs : legs / 2);
+
+/** The airport a transfer picks you up at on the way to the resort (null: it only goes home). */
+export const transferThere = (t: TransferOption) => (t.route === 'depart' ? null : t.airport);
+/** The airport a transfer drops you at on the way home (null: it only goes to the resort). */
+export const transferHome = (t: TransferOption) => (t.route === 'arrive' ? null : t.route === 'round' ? t.returnAirport || t.airport : t.airport);
+/** One transfer that takes the group there from `land` and home to `leave`. */
+export const coversBoth = (t: TransferOption, land: string, leave: string) => t.route !== 'arrive' && t.route !== 'depart' && transferThere(t) === land && transferHome(t) === leave;
+
+/** Transfer choices for landing at `land` and flying home from `leave`: one that covers both ways, or one each way. */
+export function transferPairs(transfers: TransferOption[], land: string, leave: string): [TransferOption | null, TransferOption | null][] {
+  const both = transfers.filter((t) => coversBoth(t, land, leave));
+  const there = transfers.filter((t) => transferThere(t) === land && !coversBoth(t, land, leave));
+  const home = transfers.filter((t) => transferHome(t) === leave && !coversBoth(t, land, leave));
+  const complete: [TransferOption | null, TransferOption | null][] = [
+    ...both.map((t): [TransferOption, null] => [t, null]),
+    ...there.flatMap((a) => home.filter((b) => b.id !== a.id).map((b): [TransferOption, TransferOption] => [a, b])),
+  ];
+  if (complete.length) return complete;
+  // nothing gets you both ways yet: show what there is
+  const partial: [TransferOption | null, TransferOption | null][] = [...there.map((a): [TransferOption, null] => [a, null]), ...home.map((b): [null, TransferOption] => [null, b])];
+  return partial.length ? partial : [[null, null]];
+}
+
+/** What a combination's transfers cost each person. */
+export function comboTransferCost(transfer: TransferOption | null, back: TransferOption | null, people: number, land: string, leave: string): number {
+  if (transfer && coversBoth(transfer, land, leave) && !back) return transferCost(transfer, people, 2);
+  return (transfer ? transferCost(transfer, people, 1) : 0) + (back ? transferCost(back, people, 1) : 0);
+}
+
+/** The combination has a way to the resort and a way home. */
+export const transfersComplete = (c: Pick<Combo, 'transfer' | 'transferBack' | 'airport' | 'leaveAirport'>) =>
+  Boolean(c.transfer && (c.transferBack || coversBoth(c.transfer, c.airport, c.leaveAirport)));
 
 export function hotelPerPerson(h: HotelOption, people: number, nights: number): number {
   const stay = h.per === 'stay' ? h.price : h.price * nights; // per room or per person, for the whole stay
@@ -90,17 +126,37 @@ export function passFor(trip: PricedTrip, friendId: string): SkiPassOption | nul
   return [...trip.skiPasses].sort((a, b) => passPrice(a, days) - passPrice(b, days))[0] ?? null;
 }
 
-/** Price keys of everything a friend needs to rent. */
+/** Price keys of everything a friend needs to rent. Snowboarders rent a board and snowboard boots. */
 export function gearKeys(f: WinterFriend): GearPriceKey[] {
+  const board = f.sport === 'snowboard';
   return [
-    ...(f.gear.equipment ? [`equipment:${f.gear.equipment}` as GearPriceKey] : []),
-    ...f.gear.pieces.map((p): GearPriceKey => (p === 'goggles' && f.gear.glasses ? 'goggles-otg' : p)),
+    ...(f.gear.equipment ? [(board ? `snowboard:${f.gear.equipment}` : `equipment:${f.gear.equipment}`) as GearPriceKey] : []),
+    ...f.gear.pieces.map((p): GearPriceKey => (p === 'goggles' && f.gear.glasses ? 'goggles-otg' : p === 'boots' && board ? 'snowboard-boots' : p)),
   ];
 }
 
-/** A store's price for an item; over-glasses goggles fall back to its goggles price when not listed separately. */
-export const itemPrice = (shop: RentalShop, key: GearPriceKey) =>
-  shop.prices[key] ?? (key === 'goggles-otg' ? shop.prices.goggles : undefined);
+/** The ski key a snowboard key had one price with, in stores entered before they were priced apart. */
+export const skiKeyOf = (key: GearPriceKey): GearPriceKey | undefined =>
+  key === 'snowboard-boots' ? 'boots' : key.startsWith('snowboard:') ? (key.replace('snowboard:', 'equipment:') as GearPriceKey) : undefined;
+
+/** A store's price for an item. Over-glasses goggles default to the goggles price; older stores price snowboards like skis. */
+export const itemPrice = (shop: RentalShop, key: GearPriceKey) => {
+  if (shop.prices[key] !== undefined) return shop.prices[key];
+  if (key === 'goggles-otg') return shop.prices.goggles;
+  const ski = skiKeyOf(key);
+  return ski && !shop.boardPrices ? shop.prices[ski] : undefined;
+};
+
+/** An older store as the store form opens it: snowboard prices copied from the skis, ready to change. */
+export function withBoardPrices(shop: RentalShop): RentalShop {
+  if (shop.boardPrices) return shop;
+  const prices = { ...shop.prices };
+  for (const key of Object.keys(prices) as GearPriceKey[]) {
+    const board = key === 'boots' ? 'snowboard-boots' : key.startsWith('equipment:') ? (key.replace('equipment:', 'snowboard:') as GearPriceKey) : null;
+    if (board && prices[board] === undefined) prices[board] = prices[key];
+  }
+  return { ...shop, prices, boardPrices: true };
+}
 
 /** Gear rental at one store. */
 export function shopQuote(shop: RentalShop, f: WinterFriend, skiDays: number): ShopQuote {
@@ -128,14 +184,16 @@ export function quoteFor(trip: PricedTrip, f: WinterFriend): ShopQuote | null {
 /** Riders who attend a lesson (assigned and going on the vacation). */
 export const lessonRiders = (l: LessonOffer, attendeeIds: string[]) => l.friendIds.filter((id) => attendeeIds.includes(id));
 
+/** A private lesson's price per day for the whole lesson. */
+export const privateTotal = (l: LessonOffer) => l.total ?? l.pricePerPerson * Math.max(1, l.people);
+
 /**
  * What each attending rider pays for a lesson. Group: the per-person price per day.
- * Private: the lesson is priced for `people` riders and its full cost is split between
- * whoever attends (more riders than planned each pay the per-person price).
+ * Private: the whole lesson's price, split between whoever attends.
  */
 export function lessonShare(l: LessonOffer, riders: number): number {
   if (!riders) return 0;
-  const perDay = l.type === 'group' ? l.pricePerPerson : (l.pricePerPerson * Math.max(l.people, riders)) / riders;
+  const perDay = l.type === 'group' ? l.pricePerPerson : privateTotal(l) / riders;
   return perDay * l.dates.length;
 }
 
@@ -236,26 +294,28 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
     for (const ret of rets.length ? rets : [null]) {
       const airport = (outbound ?? ret)!.airport;
       const leaveAirport = ret?.airport ?? airport;
-      const openJaw = leaveAirport !== airport;
-      const at = (iata: string) => { const l = trip.transfers.filter((t) => t.airport === iata); return l.length ? l : [null]; };
-      for (const transfer of at(airport)) {
-       for (const transferBack of openJaw ? at(leaveAirport) : [null]) {
+      for (const [transfer, transferBack] of transferPairs(trip.transfers, airport, leaveAirport)) {
         for (const hotel of trip.hotels.length ? trip.hotels : [null]) {
           const legs = new Map(going.map((f) => [f.id, {
             outbound: legFlight(trip, f.id, 'outbound', outbound),
             return: legFlight(trip, f.id, 'return', ret),
           }]));
           const bags = luggageShares(trip, legs);
-          const transferPP = openJaw
-            ? (transfer ? transferCost(transfer, people, 1) : 0) + (transferBack ? transferCost(transferBack, people, 1) : 0)
-            : transfer ? transferCost(transfer, people, 2) : 0;
-          const hotelPP = hotel ? hotelPerPerson(hotel, people, nights) : 0;
+          const transferPP = comboTransferCost(transfer, transferBack, people, airport, leaveAirport);
+          // everyone sleeps at the group's hotel unless they picked another (or none)
+          const stays = new Map(going.map((f) => {
+            const pick = trip.hotelChoice?.[f.id];
+            return [f.id, pick === 'none' ? null : trip.hotels.find((h) => h.id === pick) ?? hotel] as const;
+          }));
+          const guests = (h: HotelOption) => Math.max(1, [...stays.values()].filter((s) => s?.id === h.id).length);
 
           const costs: FriendCost[] = going.map((f) => {
             const l = legs.get(f.id)!;
             const x = fixed.get(f.id)!;
             const flights = (l.outbound?.pricePerPerson ?? 0) + (l.return?.pricePerPerson ?? 0);
             const luggage = bags.get(f.id) ?? 0;
+            const stay = stays.get(f.id) ?? null;
+            const hotelPP = stay ? hotelPerPerson(stay, guests(stay), nights) : 0;
             const certain = flights + luggage + transferPP + hotelPP + x.skiPass + x.rental + x.lessons;
             const total = addRange(range(certain), x.expenses);
             return {
@@ -266,6 +326,7 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
               luggage,
               transfer: transferPP,
               hotel: hotelPP,
+              stay,
               pass: x.pass,
               skiPass: x.skiPass,
               quote: x.quote,
@@ -302,10 +363,9 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
               liftPass: avg((c) => c.skiPass),
               extras: avg((c) => c.rental + c.lessons + (c.expenses.min + c.expenses.max) / 2),
             },
-            incomplete: !outbound || !ret || !transfer || (openJaw && !transferBack) || !hotel,
+            incomplete: !outbound || !ret || !transfersComplete({ transfer, transferBack, airport, leaveAirport }) || !hotel,
           });
         }
-       }
       }
     }
   }

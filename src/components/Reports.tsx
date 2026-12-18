@@ -1,10 +1,10 @@
 import { addDays, eachDayOfInterval, endOfWeek, format, isSameDay, startOfWeek } from 'date-fns';
 import { BedDouble, CalendarDays, Map as MapIcon, NotebookPen, ShoppingBag, StickyNote, Users, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { gasPerVehicle, gearKeys, itemPrice, vehiclesNeeded } from '../lib/combinations';
+import { gasPerVehicle, gearKeys, itemPrice, privateTotal, vehiclesNeeded } from '../lib/combinations';
 import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
-import { gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
+import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { trailMapUrl } from '../lib/trailMaps';
 import { addRange, cx, isLink, linkSite, money, moneyRange, range } from '../lib/util';
 import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
@@ -140,27 +140,34 @@ function TravelAndStay({ d, costs, solo }: { d: ReportData; costs: FriendCost[];
       parts: [<b>{f.airline || 'Flight'} {route(f)}</b>, flightWhen(f), m(f.pricePerPerson), forWhom(d, riders, solo), <LinkOut url={f.link} />], memo: f.notes,
     });
   }
-  const openJaw = combo.leaveAirport !== combo.airport;
-  for (const [t, where] of [[combo.transfer, openJaw ? `from ${combo.airport}` : `${combo.airport} ⇄ resort`], [openJaw ? combo.transferBack : null, `to ${combo.leaveAirport}`]] as const) {
+  for (const t of [combo.transfer, combo.transferBack]) {
     if (!t) continue;
+    const where = transferRoute(t);
     const perVehicle = t.pricing === 'per-vehicle' || t.type === 'rental-car';
     notes.push({
       key: t.id + where, label: 'Transfer', color: COST_COLORS.transfer,
       parts: [
         <b>{transferLabel(t.type)}{t.provider ? ` · ${t.provider}` : ''}</b>, where,
         perVehicle ? `${m(t.price)} per vehicle × ${vehiclesNeeded(t, n)}` : `${m(t.price)} per person`,
-        t.oneWay ? 'one way' : '', gasPerVehicle(t) ? `+ gas ≈ ${m(gasPerVehicle(t))} per car` : '', <LinkOut url={t.link} />,
+        t.route === 'arrive' || t.route === 'depart' || t.oneWay ? 'one way' : 'round trip', gasPerVehicle(t) ? `+ gas ≈ ${m(gasPerVehicle(t))} per car` : '', <LinkOut url={t.link} />,
       ],
       memo: t.notes,
     });
   }
-  const h = combo.hotel;
-  if (h) {
+  // every hotel someone sleeps in (the group may be split between two)
+  const stays = new Map<string, { h: NonNullable<FriendCost['stay']>; riders: string[] }>();
+  for (const c of costs) if (c.stay) {
+    const e = stays.get(c.stay.id) ?? { h: c.stay, riders: [] };
+    e.riders.push(c.friendId);
+    stays.set(c.stay.id, e);
+  }
+  for (const { h, riders } of stays.values()) {
     notes.push({
       key: h.id, label: 'Hotel', color: COST_COLORS.hotel,
       parts: [
         <b>{h.name || 'Hotel'}</b>, `${stayLabel(h.type)}${h.rating ? ` ${'★'.repeat(h.rating)}` : ''}`, liftLabel(h),
-        `${m(h.price)} per ${h.per === 'night' ? 'night' : 'stay'}${h.pricing === 'per-room' ? `, room of ${h.roomCapacity}` : ' per person'}`, <LinkOut url={h.link} />,
+        `${m(h.price)} per ${h.per === 'night' ? 'night' : 'stay'}${h.pricing === 'per-room' ? `, room of ${h.roomCapacity}` : ' per person'}`,
+        stays.size > 1 ? forWhom(d, riders, solo) : '', <LinkOut url={h.link} />,
       ],
       memo: h.notes,
     });
@@ -235,7 +242,7 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
   // lessons
   const lessons = new Map<string, { title: string; shop: string; price: string; days: string; riders: string[]; notes: string }>();
   for (const c of costs) for (const l of c.lessonLines) {
-    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), shop: l.shop.name, price: `${m(l.lesson.pricePerPerson)} / day`, days: lessonDaysLabel(l.lesson), riders: [], notes: l.lesson.notes };
+    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), shop: l.shop.name, price: l.lesson.type === 'group' ? `${m(l.lesson.pricePerPerson)} / day` : `${m(privateTotal(l.lesson))} / day, split`, days: lessonDaysLabel(l.lesson), riders: [], notes: l.lesson.notes };
     e.riders.push(c.friendId);
     lessons.set(l.lesson.id, e);
   }

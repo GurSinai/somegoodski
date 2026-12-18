@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newFriend } from '../store/useStore';
-import type { PricedTrip, WinterFriend } from '../types';
+import type { PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
 import { bestWindows, freeForRange } from './availability';
-import { buildCombos, gasPerVehicle, hotelPerPerson, lessonShare, shopQuote, transferPerPerson } from './combinations';
+import { buildCombos, comboTransferCost, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonShare, shopQuote, transferPairs, transferPerPerson } from './combinations';
 import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
 
@@ -133,8 +133,32 @@ describe('cost math', () => {
     const priv = lesson('private', 2, 110, [], 2);
     expect(lessonShare(priv, 2)).toBe(220); // shared: 220 each
     expect(lessonShare(priv, 1)).toBe(440); // alone: pays the whole lesson
-    expect(lessonShare(priv, 3)).toBe(220); // more than planned: per-person price each
+    expect(lessonShare(priv, 4)).toBe(110); // the whole lesson is always split between its riders
     expect(lessonShare(priv, 0)).toBe(0);
+    // newer private lessons are entered as one price for the whole lesson
+    expect(lessonShare({ ...lesson('private', 2, 0, []), total: 300 }, 3)).toBe(200);
+  });
+
+  it('pairs transfers by route: both ways, a different airport home, or one each way', () => {
+    const t = (id: string, airport: string, price: number, extra: object) =>
+      ({ id, airport, type: 'shuttle', provider: '', pricing: 'per-person', currency: 'EUR', price, vehicleCapacity: 8, link: '', notes: '', ...extra }) as TransferOption;
+    const round = t('r', 'GVA', 100, { route: 'round', returnAirport: 'LYS' });
+    const there = t('a', 'GVA', 40, { route: 'arrive' });
+    const home = t('d', 'LYS', 30, { route: 'depart' });
+    const pairs = transferPairs([round, there, home], 'GVA', 'LYS');
+    expect(pairs.map(([a, b]) => `${a?.id ?? '-'}${b?.id ?? '-'}`)).toEqual(['r-', 'ad']);
+    expect(comboTransferCost(round, null, 2, 'GVA', 'LYS')).toBe(100);
+    expect(comboTransferCost(there, home, 2, 'GVA', 'LYS')).toBe(70);
+    // only a way there: still shown, marked incomplete
+    expect(transferPairs([there], 'GVA', 'GVA')).toEqual([[there, null]]);
+  });
+
+  it('prices snowboards apart from skis, except in stores entered before', () => {
+    const board = friend('s', [], { sport: 'snowboard', gear: { equipment: 'basic', pieces: ['boots'] } });
+    expect(gearKeys(board)).toEqual(['snowboard:basic', 'snowboard-boots']);
+    const old = { prices: { 'equipment:basic': 20, boots: 8 } } as RentalShop;
+    expect(itemPrice(old, 'snowboard:basic')).toBe(20);
+    expect(itemPrice({ ...old, boardPrices: true }, 'snowboard:basic')).toBeUndefined();
   });
 
   it('combines legs, transfers by airport, and prices every friend individually', () => {

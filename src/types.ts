@@ -162,15 +162,23 @@ export interface FlightOption {
 
 export type TransferType = 'shuttle' | 'private' | 'train' | 'rental-car' | 'bus' | 'other';
 
+/**
+ * Which way a transfer goes. `round`: airport → resort and back (to `returnAirport` when set);
+ * `arrive`: airport → resort only; `depart`: resort → airport only.
+ */
+export type TransferRoute = 'round' | 'arrive' | 'depart';
+
 export interface TransferOption {
   id: string;
-  airport: string; // IATA
+  airport: string; // IATA: where it picks you up (round, arrive) or drops you off (depart)
   type: TransferType;
   provider: string;
   pricing: 'per-person' | 'per-vehicle';
   currency: Currency;
-  price: number; // round trip, or one way when `oneWay`
-  oneWay?: boolean;
+  price: number; // round trip for `round`, one way for `arrive` / `depart`
+  route?: TransferRoute; // missing = an older transfer: both ways at `airport`, one-way price when `oneWay`
+  returnAirport?: string; // round trips that drop you at another airport on the way home
+  oneWay?: boolean; // older transfers only
   vehicleCapacity: number; // seats per vehicle: splits per-vehicle prices and gas
   gas?: GasEstimate; // rental cars: fuel on top of the rental price
   link: string;
@@ -216,7 +224,12 @@ export interface SkiPassOption {
 }
 
 /** Price keys a shop can list: "equipment:intermediate", "boots", "helmet", … */
-export type GearPriceKey = `equipment:${GearTier}` | GearPiece | 'goggles-otg'; // goggles that fit over glasses
+export type GearPriceKey =
+  | `equipment:${GearTier}` // skis (older stores: skis or snowboard)
+  | `snowboard:${GearTier}`
+  | GearPiece // 'boots' = ski boots
+  | 'snowboard-boots'
+  | 'goggles-otg'; // goggles that fit over glasses
 
 /**
  * A lesson a ski store offers. Group lessons cost each rider the per-person price.
@@ -228,7 +241,8 @@ export interface LessonOffer {
   type: LessonType;
   dates: ISODate[]; // lesson days
   people: number; // private only: how many riders the price is for
-  pricePerPerson: number; // per lesson day, in the store's currency
+  pricePerPerson: number; // group: per rider per lesson day, in the store's currency
+  total?: number; // private: the whole lesson per day, split between its riders (older lessons: pricePerPerson × people)
   level: SkillLevel | null;
   friendIds: string[]; // riders attending
   notes: string;
@@ -241,6 +255,7 @@ export interface RentalShop {
   basis: PriceBasis;
   currency: Currency;
   prices: Partial<Record<GearPriceKey, number>>; // missing = not offered
+  boardPrices?: boolean; // snowboards are priced apart (older stores had one price for skis or snowboard)
   lessons: LessonOffer[];
   link: string;
   notes: string;
@@ -283,6 +298,8 @@ export interface Trip {
   flightChoice: Record<string, Partial<Record<Leg, LegChoice>>>;
   /** Per-friend ski pass (option id or 'none'); missing = cheapest option. */
   passChoice: Record<string, string>;
+  /** Per-friend hotel (option id or 'none'); missing = the group's hotel. */
+  hotelChoice?: Record<string, string>;
   /** Per-friend rental shop; missing = cheapest shop for them. */
   shopChoice: Record<string, string>;
   selectedComboId: string | null;

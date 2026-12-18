@@ -1,24 +1,21 @@
-import { ArrowRight, Check, ChevronRight, ClipboardList, FileText, MapPin, Pencil, Plane, Plus, Search, Star, Trash2, Trophy, Users, X } from 'lucide-react';
-import { stopSharing } from '../collab/engine';
-import { useCollab } from '../collab/useCollab';
-import ShareControl from '../components/ShareControl';
+import { ArrowRight, Check, ClipboardList, FileText, MapPin, Plane, Plus, Search, Star, Trophy, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
 import { FriendReport, GroupReport } from '../components/Reports';
-import { Avatar, Badge, Button, DateRangeFields, Drawer, Mountains } from '../components/ui';
+import { Avatar, Badge, Button, DateRangeFields, Drawer } from '../components/ui';
 import { freeForRange } from '../lib/availability';
 import { formatRange, nightsOf, skiDaysOf } from '../lib/dates';
-import { askLabels, skill, sport, STATUSES } from '../lib/labels';
+import { askLabels, skill, sport } from '../lib/labels';
 import { AskList } from './People';
 import { fileSafe } from '../lib/pdf';
 import { cheapestCombo, selectedCombo, vacationPlan } from '../lib/plan';
-import { cx, money, moneyRange, uid } from '../lib/util';
+import { cx, money, moneyRange } from '../lib/util';
 import { useActiveWinter, useConverter, useStore, useTripsOf, useVacation, useVacationPeople, useWinterFriends, vacationDates } from '../store/useStore';
-import { BAG_LABEL, BagStepper, useBags } from '../components/Bags';
+import { LuggageEditor } from '../components/Bags';
 import FriendDrawer from '../components/FriendDrawer';
-import VacationTabs from '../components/VacationTabs';
-import type { LuggageItem, Trip, Vacation, VacationPerson, Winter, WinterFriend } from '../types';
+import VacationHeader from '../components/VacationTabs';
+import type { Trip, Vacation, VacationPerson, Winter, WinterFriend } from '../types';
 
 export default function VacationPage() {
   const { vacationId } = useParams();
@@ -26,10 +23,6 @@ export default function VacationPage() {
   const vacation = useVacation(vacationId);
   const friends = useVacationPeople(vacation);
   const trips = useTripsOf(vacationId);
-  const updateVacation = useStore((s) => s.updateVacation);
-  const removeVacation = useStore((s) => s.removeVacation);
-  const navigate = useNavigate();
-  const [editingName, setEditingName] = useState(false);
 
   if (!vacation || vacation.winterId !== winter.id) {
     return <div className="text-slate-500">Vacation not found. <Link to={`/w/${winter.id}`} className="text-sky-600">Back to Winter {winter.year}</Link></div>;
@@ -37,77 +30,13 @@ export default function VacationPage() {
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-1.5 text-sm text-slate-400">
-        <Link to={`/w/${winter.id}`} className="hover:text-slate-800">Winter {winter.year}</Link>
-        <ChevronRight size={14} />
-        <span className="text-slate-700">{vacation.name}</span>
-      </div>
-
-      {/* Hero */}
-      <div className="relative mb-6 overflow-hidden rounded-[2rem] bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 px-5 pb-16 pt-6 text-white shadow-lift md:mb-8 md:px-8 md:pb-20 md:pt-8">
-        <Mountains className="absolute inset-x-0 bottom-0 h-24 w-full text-white" />
-        <div className="relative flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/80">❄ Vacation · Winter {winter.year}</div>
-            {editingName ? (
-              <input
-                autoFocus
-                className="mt-1 rounded-xl bg-white/20 px-2 text-4xl font-extrabold text-white outline-none placeholder:text-white/60"
-                defaultValue={vacation.name}
-                onBlur={(e) => { updateVacation(vacation.id, { name: e.target.value || vacation.name }); setEditingName(false); }}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              />
-            ) : (
-              <h1 className="group mt-1 flex items-center gap-3 text-3xl font-extrabold tracking-tight md:text-4xl">
-                {vacation.name}
-                <button onClick={() => setEditingName(true)} className="text-white/50 opacity-0 transition hover:text-white group-hover:opacity-100"><Pencil size={20} /></button>
-              </h1>
-            )}
-            <div className="mt-2 text-white/90">{formatRange(vacationDates(vacation, trips))}{vacationDates(vacation, trips) && ` · ${nightsOf(vacationDates(vacation, trips))} nights`} · {vacation.attendeeIds.length} riders</div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <ShareControl vacationId={vacation.id} />
-            <div className="rounded-full bg-white/20 p-1 backdrop-blur">
-              {STATUSES.map((s) => (
-                <button
-                  key={s.value}
-                  onClick={() => updateVacation(vacation.id, { status: s.value })}
-                  className={cx('rounded-full px-3 py-1 text-xs font-bold transition', vacation.status === s.value ? 'bg-white text-slate-900' : 'text-white/80 hover:text-white')}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <button
-              className="rounded-full p-2 text-white/70 hover:bg-white/20 hover:text-white"
-              title="Delete vacation"
-              onClick={async () => {
-                if (!confirm(`Delete "${vacation.name}" and its resorts?`)) return;
-                if (useCollab.getState().shared[vacation.id]) {
-                  const both = confirm('This vacation is shared. Delete it for your partner too?\n\nOK: remove it from GitHub for both of you.\nCancel: only remove your copy (your partner keeps theirs).');
-                  try {
-                    await stopSharing(vacation.id, both);
-                  } catch (e) {
-                    return alert(`Could not delete it from GitHub: ${(e as Error).message}`);
-                  }
-                }
-                removeVacation(vacation.id);
-                navigate(`/w/${winter.id}`);
-              }}
-            >
-              <Trash2 size={16} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <VacationTabs winterId={winter.id} vacationId={vacation.id} active="plan" />
+      <VacationHeader winter={winter} vacation={vacation} active="plan" />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
           <Resorts winter={winter} vacation={vacation} trips={trips} />
           <Crew winter={winter} vacation={vacation} people={friends} />
-          <Luggage vacation={vacation} friends={friends} />
+          <LuggageEditor vacation={vacation} friends={friends} />
         </div>
         <aside className="space-y-6">
           <ExportPanel winter={winter} vacation={vacation} trips={trips} friends={friends} />
@@ -137,7 +66,8 @@ function Resorts({ winter, vacation, trips }: { winter: Winter; vacation: Vacati
     const sel = selectedCombo(t, vacation, friends, cv);
     const best = sel ?? cheapestCombo(t, vacation, friends, cv);
     return { trip: t, resort: resorts.find((r) => r.id === t.resortId), sel, price: best?.perPerson ?? null };
-  });
+  }).sort((a, b) => Number(b.trip.id === vacation.selectedTripId) - Number(a.trip.id === vacation.selectedTripId)); // the chosen resort first
+  const decided = Boolean(vacation.selectedTripId && trips.some((t) => t.id === vacation.selectedTripId));
   const maxPrice = Math.max(1, ...rows.map((r) => r.price?.max ?? 0));
   const tripUrl = (t: Trip) => `/w/${winter.id}/v/${vacation.id}/t/${t.id}`;
 
@@ -161,7 +91,7 @@ function Resorts({ winter, vacation, trips }: { winter: Winter; vacation: Vacati
           {rows.map(({ trip, resort, sel, price }) => {
             const chosen = vacation.selectedTripId === trip.id;
             return (
-              <div key={trip.id} className={cx('card flex flex-wrap items-center gap-4 p-4 transition hover:shadow-lift', chosen && 'ring-2 ring-emerald-300')}>
+              <div key={trip.id} className={cx('card flex flex-wrap items-center gap-4 p-4 transition hover:shadow-lift', chosen && 'ring-2 ring-emerald-300', decided && !chosen && 'bg-slate-50 opacity-55 grayscale hover:opacity-100 hover:grayscale-0')}>
                 <Link to={tripUrl(trip)} className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-auto sm:gap-4">
                   <div className={cx('flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-2xl', chosen ? 'bg-emerald-50' : 'bg-sky-50')}>
                     {chosen ? '🏆' : '🏔️'}
@@ -413,77 +343,5 @@ function ExportPanel({ winter, vacation, trips, friends }: { winter: Winter; vac
         </>
       )}
     </div>
-  );
-}
-
-
-/** Who carries which bags. Bag prices come from each flight; no bags = backpack only. */
-function Luggage({ vacation, friends }: { vacation: Vacation; friends: WinterFriend[] }) {
-  const going = friends.filter((f) => vacation.attendeeIds.includes(f.id));
-  const b = useBags(vacation);
-  const { shared, update, personal, inShared } = b;
-  const counter = (f: WinterFriend, type: LuggageItem['type']) => <BagStepper bags={b} friendId={f.id} type={type} />;
-
-  return (
-    <section className="card p-6">
-      <h2 className="text-xl font-extrabold">Luggage</h2>
-      <p className="mb-4 text-sm text-slate-500">Everyone flies with a backpack by default. Add trolleys or checked bags (ski bags count as checked); prices come from each flight.</p>
-      {going.length === 0 ? (
-        <p className="text-sm text-slate-400">Nobody is going yet.</p>
-      ) : (
-        <div className="space-y-2">
-          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 gap-y-2 md:gap-x-6">
-            <span />
-            <span className="label mb-0 text-center">{BAG_LABEL.trolley}</span>
-            <span className="label mb-0 text-center">{BAG_LABEL.checked}</span>
-            {going.map((f) => (
-              <div key={f.id} className="contents">
-                <span className="flex items-center gap-2 text-sm font-semibold">
-                  <Avatar name={f.name} color={f.color} size={26} /> {f.name}
-                  {!personal(f.id, 'trolley').length && !personal(f.id, 'checked').length && !inShared(f.id) && <span className="text-xs font-normal text-slate-400">🎒 backpack only</span>}
-                </span>
-                {counter(f, 'trolley')}
-                {counter(f, 'checked')}
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-5 border-t border-slate-100 pt-4">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="label mb-0">Shared bags</span>
-              <div className="flex gap-2">
-                {(['trolley', 'checked'] as const).map((type) => (
-                  <Button key={type} size="sm" onClick={() => update((cur) => [...cur, { id: uid(), type, friendIds: [], shared: true }])}>
-                    <Plus size={13} /> Shared {type === 'trolley' ? 'trolley' : 'checked bag'}
-                  </Button>
-                ))}
-              </div>
-            </div>
-            {shared.length === 0 && <p className="text-xs text-slate-400">Two people sharing one bag? Add a shared bag and the price is split between them.</p>}
-            <div className="space-y-2">
-              {shared.map((bag) => (
-                <div key={bag.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50/80 p-2.5">
-                  <span className="w-28 text-sm font-semibold">{BAG_LABEL[bag.type]}</span>
-                  <div className="flex flex-1 flex-wrap gap-1.5">
-                    {going.map((f) => {
-                      const on = bag.friendIds.includes(f.id);
-                      return (
-                        <button key={f.id}
-                          onClick={() => update((cur) => cur.map((b) => (b.id === bag.id ? { ...b, friendIds: b.friendIds.includes(f.id) ? b.friendIds.filter((x) => x !== f.id) : [...b.friendIds, f.id] } : b)))}
-                          className={cx('flex items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-2 text-xs font-semibold transition', on ? 'border-sky-300 bg-white text-sky-800' : 'border-transparent text-slate-400 hover:text-slate-600')}>
-                          <Avatar name={f.name} color={f.color} size={18} /> {f.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <span className="text-xs text-slate-400">{bag.friendIds.length ? `split ${bag.friendIds.length} ways` : 'pick who shares'}</span>
-                  <button className="rounded-full p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500" onClick={() => update((cur) => cur.filter((b) => b.id !== bag.id))}><Trash2 size={14} /></button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </section>
   );
 }

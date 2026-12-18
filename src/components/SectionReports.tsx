@@ -3,7 +3,7 @@ import { BedDouble, Bus, LayoutList, MapPin, PlaneLanding, PlaneTakeoff, Receipt
 import { useState, type ReactNode } from 'react';
 import { gasPerVehicle, hotelPerPerson, lessonRiders, lessonShare, passPrice, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
-import { gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
+import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
 import type { Airport, FlightOption, Leg, PricedTrip, Resort, ResortAirport, TransferOption, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
@@ -165,7 +165,7 @@ function FlightTable({ data, leg, list, title }: { data: SectionData; leg: Leg; 
   );
 }
 
-const TRANSFER_COLS: Col[] = [{ label: 'Transfer', w: '24%' }, { label: 'Provider', w: '20%' }, { label: 'Quoted', w: '34%' }, { label: 'Both ways', right: true, w: '22%' }];
+const TRANSFER_COLS: Col[] = [{ label: 'Transfer', w: '30%' }, { label: 'Provider', w: '18%' }, { label: 'Quoted', w: '32%' }, { label: 'Per person', right: true, w: '20%' }];
 
 function transferRows(list: TransferOption[], d: SectionData): Row[] {
   const m = (v: number) => money(v, d.currency);
@@ -174,9 +174,9 @@ function transferRows(list: TransferOption[], d: SectionData): Row[] {
     key: t.id,
     best,
     cells: [
-      <span className="font-semibold">{transferLabel(t.type)}</span>,
+      <span><span className="font-semibold">{transferLabel(t.type)}</span> <Dim>{transferRoute(t)}</Dim></span>,
       t.provider || '–',
-      <Dim>{m(t.price)} {t.pricing === 'per-vehicle' ? `/ vehicle × ${vehiclesNeeded(t, n)}` : '/ person'}{t.oneWay ? ', one way' : ''}{gasPerVehicle(t) > 0 ? ' + gas' : ''}</Dim>,
+      <Dim>{m(t.price)} {t.pricing === 'per-vehicle' ? `/ vehicle × ${vehiclesNeeded(t, n)}` : '/ person'}{t.route === 'arrive' || t.route === 'depart' || t.oneWay ? ', one way' : ', round trip'}{gasPerVehicle(t) > 0 ? ' + gas' : ''}</Dim>,
       m(transferCost(t, n, 2)),
     ],
   }));

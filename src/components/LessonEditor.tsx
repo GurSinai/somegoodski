@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
 import { GraduationCap, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import { useState } from 'react';
-import { lessonRiders, lessonShare } from '../lib/combinations';
+import { lessonRiders, lessonShare, privateTotal } from '../lib/combinations';
 import { daysBetween, fromISO } from '../lib/dates';
 import { SKILLS } from '../lib/labels';
 import { cx, money, uid } from '../lib/util';
@@ -9,11 +9,15 @@ import type { Currency, LessonOffer, LessonType, PricedTrip, WinterFriend } from
 import { Avatar, Badge, Button, Field, NumberInput, Segmented } from './ui';
 
 const blankLesson = (type: LessonType): LessonOffer => ({
-  id: uid(), type, dates: [], people: type === 'private' ? 2 : 0, pricePerPerson: 0, level: null, friendIds: [], notes: '',
+  id: uid(), type, dates: [], people: 0, pricePerPerson: 0, total: type === 'private' ? 0 : undefined, level: null, friendIds: [], notes: '',
 });
 
+/** "€60 per person / day" or "€180 per day, split". */
+export const lessonPriceLabel = (l: LessonOffer, m: (n: number) => string) =>
+  l.type === 'group' ? `${m(l.pricePerPerson)} per person / day` : `${m(privateTotal(l))} per day, split between its riders`;
+
 export const lessonTitle = (l: LessonOffer) =>
-  `${l.type === 'group' ? 'Group lesson' : `Private lesson for ${l.people}`}${l.level ? ` · ${SKILLS.find((s) => s.value === l.level)?.label}` : ''}`;
+  `${l.type === 'group' ? 'Group lesson' : 'Private lesson'}${l.level ? ` · ${SKILLS.find((s) => s.value === l.level)?.label}` : ''}`;
 
 export const lessonDaysLabel = (l: LessonOffer) =>
   l.dates.length ? `${l.dates.length} day${l.dates.length > 1 ? 's' : ''}: ${l.dates.map((d) => format(fromISO(d), 'EEE d')).join(', ')}` : 'No days picked';
@@ -53,7 +57,7 @@ export default function LessonEditor({ lessons, onChange, currency, trip, friend
               <GraduationCap size={16} className="mt-0.5 shrink-0 text-amber-500" />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold">{lessonTitle(l)}</div>
-                <div className="text-xs text-slate-500">{lessonDaysLabel(l)} · {m(l.pricePerPerson)} per person / day</div>
+                <div className="text-xs text-slate-500">{lessonDaysLabel(l)} · {lessonPriceLabel(l, m)}</div>
                 <div className="mt-1 flex -space-x-1">
                   {friends.filter((f) => l.friendIds.includes(f.id)).map((f) => <Avatar key={f.id} name={f.name} color={f.color} size={20} ring />)}
                   {!l.friendIds.length && <span className="text-xs text-amber-600">No riders assigned</span>}
@@ -80,7 +84,8 @@ function LessonForm({ lesson, isNew, currency, trip, friends, onSave, onCancel }
   onSave: (l: LessonOffer) => void;
   onCancel: () => void;
 }) {
-  const [l, setL] = useState(lesson);
+  // private lessons are priced as a whole: older ones open with their full price
+  const [l, setL] = useState<LessonOffer>(() => (lesson.type === 'private' && lesson.total === undefined ? { ...lesson, total: privateTotal(lesson) } : lesson));
   const set = (patch: Partial<LessonOffer>) => setL((x) => ({ ...x, ...patch }));
   const m = (n: number) => money(n, currency);
   const days = trip.dates ? daysBetween(trip.dates.start, trip.dates.end) : [];
@@ -94,7 +99,7 @@ function LessonForm({ lesson, isNew, currency, trip, friends, onSave, onCancel }
     <div className="mt-3 space-y-4 rounded-xl border border-sky-100 bg-white p-4">
       <Segmented
         value={l.type}
-        onChange={(type) => set({ type, people: type === 'private' ? Math.max(1, l.people || 2) : 0 })}
+        onChange={(type) => set({ type, total: type === 'private' ? l.total ?? l.pricePerPerson : l.total })}
         options={[{ value: 'group', label: '👥 Group lesson' }, { value: 'private', label: '🎓 Private lesson' }]}
       />
 
@@ -114,14 +119,15 @@ function LessonForm({ lesson, isNew, currency, trip, friends, onSave, onCancel }
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        {l.type === 'private' && (
-          <Field label="Number of people" hint="The price below is for this group size">
-            <NumberInput value={l.people} onChange={(people) => set({ people: Math.max(1, people) })} min={1} />
+        {l.type === 'private' ? (
+          <Field label={`Whole lesson, per day (${currency})`} hint="Split evenly between the riders below">
+            <NumberInput value={l.total ?? 0} onChange={(total) => set({ total })} min={0} />
+          </Field>
+        ) : (
+          <Field label={`Price per person, per day (${currency})`}>
+            <NumberInput value={l.pricePerPerson} onChange={(pricePerPerson) => set({ pricePerPerson })} min={0} />
           </Field>
         )}
-        <Field label={`Price per person, per day (${currency})`}>
-          <NumberInput value={l.pricePerPerson} onChange={(pricePerPerson) => set({ pricePerPerson })} min={0} />
-        </Field>
       </div>
 
       <div>
@@ -135,7 +141,7 @@ function LessonForm({ lesson, isNew, currency, trip, friends, onSave, onCancel }
       </div>
 
       <div>
-        <span className="label"><Users size={11} className="mr-1 inline" /> Riders{l.type === 'private' ? ` (priced for ${l.people})` : ''}</span>
+        <span className="label"><Users size={11} className="mr-1 inline" /> Riders</span>
         <div className="flex flex-wrap gap-1.5">
           {going.map((f) => (
             <button key={f.id} type="button" onClick={() => setL((x) => ({ ...x, friendIds: toggle(x.friendIds, f.id) }))}
@@ -153,14 +159,13 @@ function LessonForm({ lesson, isNew, currency, trip, friends, onSave, onCancel }
         <input className="input" value={l.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Meeting point, instructor, language…" />
       </Field>
 
-      {l.pricePerPerson > 0 && l.dates.length > 0 && (
+      {(l.type === 'group' ? l.pricePerPerson : l.total ?? 0) > 0 && l.dates.length > 0 && (
         <div className="rounded-xl bg-sky-50/70 p-3 text-xs text-slate-600">
           {l.type === 'group'
             ? <>{l.dates.length} day{l.dates.length > 1 ? 's' : ''} × {m(l.pricePerPerson)} = <b>{m(l.pricePerPerson * l.dates.length)}</b> per rider</>
             : <>
-                Lesson costs <b>{m(l.pricePerPerson * l.people * l.dates.length)}</b> ({l.people} × {m(l.pricePerPerson)} × {l.dates.length} day{l.dates.length > 1 ? 's' : ''})
-                {riders > 0 && <>, split between {riders} rider{riders > 1 ? 's' : ''}: <b>{m(share)}</b> each</>}
-                {riders > 0 && riders < l.people && <Badge color="amber" className="ml-1">{l.people - riders} spot{l.people - riders > 1 ? 's' : ''} unfilled</Badge>}
+                Lesson costs <b>{m(privateTotal(l) * l.dates.length)}</b> ({m(privateTotal(l))} × {l.dates.length} day{l.dates.length > 1 ? 's' : ''})
+                {riders > 0 ? <>, split between {riders} rider{riders > 1 ? 's' : ''}: <b>{m(share)}</b> each</> : <Badge color="amber" className="ml-1">pick its riders</Badge>}
               </>}
         </div>
       )}

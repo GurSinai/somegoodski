@@ -1,4 +1,4 @@
-import type { AskTopic, HotelOption, StayType, GearPiece, GearPriceKey, GearTier, SkillLevel, Sport, TransferType, VacationStatus } from '../types';
+import type { AskTopic, HotelOption, StayType, GearPiece, GearPriceKey, GearTier, SkillLevel, Sport, TransferRoute, TransferType, VacationStatus } from '../types';
 
 export const SKILLS: { value: SkillLevel; label: string; color: string; dot: string }[] = [
   { value: 'never', label: 'First timer', color: 'slate', dot: '#94a3b8' },
@@ -36,11 +36,25 @@ export const TRANSFER_TYPES: { value: TransferType; label: string }[] = [
 ];
 export const transferLabel = (type: string) => TRANSFER_TYPES.find((t) => t.value === type)?.label ?? type;
 type ComboTransfers = { airport: string; leaveAirport: string; transfer: { type: string } | null; transferBack: { type: string } | null };
-/** "Shuttle", or with a different airport home "Shuttle (GVA) + Train (LYS)". */
+/** "Shuttle" (both ways), "Shuttle (GVA) + Train (LYS)", or "Shuttle there + Taxi back". */
 export function comboTransferLabel(c: ComboTransfers): string {
-  if (c.leaveAirport === c.airport) return c.transfer ? transferLabel(c.transfer.type) : '';
-  const part = (t: { type: string } | null, iata: string) => `${t ? transferLabel(t.type) : 'none'} (${iata})`;
-  return `${part(c.transfer, c.airport)} + ${part(c.transferBack, c.leaveAirport)}`;
+  if (!c.transferBack) return c.transfer ? transferLabel(c.transfer.type) : '';
+  const same = c.leaveAirport === c.airport;
+  const part = (t: { type: string } | null, where: string) => `${t ? transferLabel(t.type) : 'none'} ${where}`;
+  return `${part(c.transfer, same ? 'there' : `(${c.airport})`)} + ${part(c.transferBack, same ? 'back' : `(${c.leaveAirport})`)}`;
+}
+
+export const TRANSFER_ROUTES: { value: TransferRoute; label: string }[] = [
+  { value: 'round', label: 'Both ways' },
+  { value: 'arrive', label: 'To the resort' },
+  { value: 'depart', label: 'From the resort' },
+];
+/** "GVA ⇄ resort", "GVA → resort → LYS", "GVA → resort", "resort → GVA". */
+export function transferRoute(t: { airport: string; route?: TransferRoute; returnAirport?: string }): string {
+  if (t.route === 'arrive') return `${t.airport} → resort`;
+  if (t.route === 'depart') return `resort → ${t.airport}`;
+  if (t.returnAirport && t.returnAirport !== t.airport) return `${t.airport} → resort → ${t.returnAirport}`;
+  return `${t.airport} ⇄ resort`;
 }
 /** "GVA", or "GVA → LYS" when flying home from another airport. */
 export const comboVia = (c: { airport: string; leaveAirport: string }) => (c.leaveAirport === c.airport ? c.airport : `${c.airport} → ${c.leaveAirport}`);
@@ -77,7 +91,7 @@ export const GEAR_TIERS: { value: GearTier; label: string; hint: string }[] = [
 ];
 
 export const GEAR_PIECES: { value: GearPiece; label: string; emoji: string }[] = [
-  { value: 'boots', label: 'Ski / Snowboard boots', emoji: '🥾' },
+  { value: 'boots', label: 'Boots', emoji: '🥾' },
   { value: 'helmet', label: 'Helmet', emoji: '⛑️' },
   { value: 'goggles', label: 'Goggles', emoji: '🥽' },
   { value: 'gloves', label: 'Gloves', emoji: '🧤' },
@@ -85,12 +99,23 @@ export const GEAR_PIECES: { value: GearPiece; label: string; emoji: string }[] =
   { value: 'pants', label: 'Pants', emoji: '👖' },
 ];
 
-/** Every price a shop can list, in display order. */
-export const GEAR_PRICE_ROWS: { key: GearPriceKey; label: string }[] = [
-  ...GEAR_TIERS.map((t) => ({ key: `equipment:${t.value}` as GearPriceKey, label: `Ski / Snowboard · ${t.label}` })),
-  ...GEAR_PIECES.flatMap((p) => [
-    { key: p.value as GearPriceKey, label: p.label },
-    ...(p.value === 'goggles' ? [{ key: 'goggles-otg' as GearPriceKey, label: 'Goggles over glasses' }] : []),
-  ]),
+/** Piste-style marks for each gear level. */
+export const TIER_ICON: Record<GearTier, string> = { basic: '🟪', intermediate: '🟥', advanced: '⬛', offpiste: '⬛⬛' };
+
+/** Every price a shop can list, grouped for the store form and in display order. */
+export const GEAR_PRICE_GROUPS: { title: string; rows: { key: GearPriceKey; label: string; icon?: string }[] }[] = [
+  { title: '⛷️ Ski', rows: [
+    ...GEAR_TIERS.map((t) => ({ key: `equipment:${t.value}` as GearPriceKey, label: `Skis · ${t.label}`, icon: TIER_ICON[t.value] })),
+    { key: 'boots', label: 'Ski boots', icon: '🥾' },
+  ] },
+  { title: '🏂 Snowboard', rows: [
+    ...GEAR_TIERS.map((t) => ({ key: `snowboard:${t.value}` as GearPriceKey, label: `Snowboard · ${t.label}`, icon: TIER_ICON[t.value] })),
+    { key: 'snowboard-boots', label: 'Snowboard boots', icon: '🥾' },
+  ] },
+  { title: 'Everyone', rows: GEAR_PIECES.filter((p) => p.value !== 'boots').flatMap((p) => [
+    { key: p.value as GearPriceKey, label: p.label, icon: p.emoji },
+    ...(p.value === 'goggles' ? [{ key: 'goggles-otg' as GearPriceKey, label: 'Goggles over glasses', icon: '👓' }] : []),
+  ]) },
 ];
+export const GEAR_PRICE_ROWS = GEAR_PRICE_GROUPS.flatMap((g) => g.rows);
 export const gearLabel = (key: GearPriceKey | 'lessons') => (key === 'lessons' ? 'lessons' : GEAR_PRICE_ROWS.find((r) => r.key === key)?.label ?? key);

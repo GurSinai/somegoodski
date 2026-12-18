@@ -2,7 +2,7 @@ import { Check, ExternalLink, GraduationCap, Pencil, Plus, RotateCcw } from 'luc
 import type { ReactNode } from 'react';
 import { expenseShare, gasPerVehicle, gearKeys, lessonRiders, lessonShare, hotelPerPerson, passFor, passPrice, quoteFor, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { flightWhen, nightsOf, skiDaysOf } from '../lib/dates';
-import { askLabels, gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
+import { askLabels, gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
 import { useResort, useStore } from '../store/useStore';
 import { symbolOf } from '../lib/fx';
@@ -35,34 +35,24 @@ export function FlightsTab({ trip, friends, edit }: TabProps) {
   const home = [...trip.flights].reverse().find((f) => f.homeCity)?.homeCity ?? '';
   const addFlight = () => edit('flights', blankFlight('', 'outbound', ec, home, trip.dates?.start), true);
 
-  const column = (leg: Leg) => {
-    const list = trip.flights.filter((f) => f.direction === leg);
-    const used = resortAirports.filter((ra) => list.some((f) => f.airport === ra.iata));
+  const legName = (leg: Leg) => (leg === 'outbound' ? '🛫 Departure' : '🛬 Return');
+  const count = (leg: Leg) => trip.flights.filter((f) => f.direction === leg).length;
+  // one row per airport, departures and returns side by side, so each airport starts at the same height
+  const used = resortAirports.filter((ra) => trip.flights.some((f) => f.airport === ra.iata));
+  const legList = (leg: Leg, iata: string) => {
+    const list = trip.flights.filter((f) => f.direction === leg && f.airport === iata);
     return (
       <div>
-        <h3 className="mb-3 flex items-center gap-2 text-lg font-bold">
-          {leg === 'outbound' ? '🛫 Departure' : '🛬 Return'} <span className="text-sm font-medium text-slate-400">{list.length}</span>
-        </h3>
-        <div className="space-y-5">
-          {!used.length && <p className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-400">No {leg === 'outbound' ? 'departures' : 'returns'} yet.</p>}
-          {used.map((ra) => (
-            <div key={ra.iata}>
-              <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-                <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">{ra.iata}</span>
-                <span className="font-semibold text-slate-600">{airports.find((a) => a.iata === ra.iata)?.city}</span>
-                <span className="text-xs text-slate-400">{driveTime(ra.driveTimeMin)} to resort</span>
-              </div>
-              <div className="space-y-2">
-                {list.filter((f) => f.airport === ra.iata).map((f) => (
-                  <OptionCard key={f.id} origin={f.currency} onClick={() => edit('flights', f, false)} link={f.link} notes={f.notes}
-                    title={`${f.airline || 'Flight'} · ${leg === 'outbound' ? `${f.homeCity || '?'} → ${f.airport}` : `${f.airport} → ${f.homeCity || '?'}`}`}
-                    detail={flightWhen(f)}
-                    price={m(f.pricePerPerson)}
-                    priceSub={`🎒 one way${f.trolleyPrice ? ` · 🧳 +${m(f.trolleyPrice)}` : ''}${f.checkedPrice ? ` · 🛄 +${m(f.checkedPrice)}` : ''}`}
-                  />
-                ))}
-              </div>
-            </div>
+        <div className="mb-1.5 text-xs font-semibold text-slate-400 lg:hidden">{legName(leg)}</div>
+        <div className="space-y-2">
+          {!list.length && <p className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-400">No {leg === 'outbound' ? `departures to ${iata}` : `returns from ${iata}`} yet.</p>}
+          {list.map((f) => (
+            <OptionCard key={f.id} origin={f.currency} onClick={() => edit('flights', f, false)} link={f.link} notes={f.notes}
+              title={`${f.airline || 'Flight'} · ${leg === 'outbound' ? `${f.homeCity || '?'} → ${f.airport}` : `${f.airport} → ${f.homeCity || '?'}`}`}
+              detail={flightWhen(f)}
+              price={m(f.pricePerPerson)}
+              priceSub={`🎒 one way${f.trolleyPrice ? ` · 🧳 +${m(f.trolleyPrice)}` : ''}${f.checkedPrice ? ` · 🛄 +${m(f.checkedPrice)}` : ''}`}
+            />
           ))}
         </div>
       </div>
@@ -90,10 +80,30 @@ export function FlightsTab({ trip, friends, edit }: TabProps) {
     <div className="space-y-8">
       {resortAirports.length === 0 && <div className="card p-6 text-center text-sm text-slate-500">This resort has no airports yet. Add them on the resort page.</div>}
       {resortAirports.length > 0 && <AddTile compact onClick={addFlight} label="Add flight" />}
-      <div className="grid gap-8 lg:grid-cols-2">
-        {column('outbound')}
-        {column('return')}
-      </div>
+      {used.length === 0 ? (
+        resortAirports.length > 0 && <p className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-400">No flights yet.</p>
+      ) : (
+        <div className="space-y-7">
+          <div className="hidden gap-8 lg:grid lg:grid-cols-2">
+            {(['outbound', 'return'] as Leg[]).map((leg) => (
+              <h3 key={leg} className="flex items-center gap-2 text-lg font-bold">{legName(leg)} <span className="text-sm font-medium text-slate-400">{count(leg)}</span></h3>
+            ))}
+          </div>
+          {used.map((ra) => (
+            <div key={ra.iata}>
+              <div className="mb-2 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-2 text-sm">
+                <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">{ra.iata}</span>
+                <span className="font-semibold text-slate-600">{airports.find((a) => a.iata === ra.iata)?.city}</span>
+                <span className="text-xs text-slate-400">{driveTime(ra.driveTimeMin)} to resort</span>
+              </div>
+              <div className="grid gap-4 lg:grid-cols-2 lg:gap-8">
+                {legList('outbound', ra.iata)}
+                {legList('return', ra.iata)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <section className="card p-6">
         <h3 className="text-lg font-bold">Who flies what</h3>
@@ -130,22 +140,30 @@ export function TransfersTab({ trip, edit }: TabProps) {
   const ec = useStore((s) => s.settings.entryCurrency);
   const m = (n: number) => money(n, currency);
   const people = Math.max(1, trip.attendeeIds.length);
-  // landing at one airport and flying home from another: a transfer at each end
+  const resortAirports = resort?.airports ?? [];
+  // landing at one airport and flying home from another: a transfer that returns elsewhere, or one each way
   const landAt = [...new Set(trip.flights.filter((f) => f.direction === 'outbound').map((f) => f.airport))];
   const leaveFrom = [...new Set(trip.flights.filter((f) => f.direction === 'return').map((f) => f.airport))];
   const openJaw = landAt.length > 0 && leaveFrom.length > 0 && (landAt.length > 1 || leaveFrom.length > 1 || landAt[0] !== leaveFrom[0]);
+  const used = resortAirports.filter((ra) => trip.transfers.some((t) => t.airport === ra.iata));
+  const add = () => edit('transfers', blankTransfer(landAt[0] ?? resortAirports[0]?.iata ?? '', ec), true);
+  const oneWay = (t: PricedTrip['transfers'][number]) => t.route === 'arrive' || t.route === 'depart' || (!t.route && t.oneWay);
   return (
     <div className="space-y-7">
+      {resortAirports.length === 0
+        ? <div className="card p-6 text-center text-sm text-slate-500">This resort has no airports yet. Add them on the resort page.</div>
+        : <AddTile compact onClick={add} label="Add transfer" />}
       {openJaw && (
         <p className="rounded-2xl bg-sky-50 px-4 py-2.5 text-xs text-sky-800">
-          Your flights land at <b>{landAt.join(', ')}</b> and leave from <b>{leaveFrom.join(', ')}</b>. When the two differ, a plan takes a transfer at each end: turn on <b>Price is one way</b> for one-way prices; round-trip prices are halved.
+          Your flights land at <b>{landAt.join(', ')}</b> and leave from <b>{leaveFrom.join(', ')}</b>. Add a transfer that <b>returns to a different airport</b>, or one <b>to the resort</b> and one <b>from the resort</b>.
         </p>
       )}
-      {(resort?.airports ?? []).map((ra) => (
+      {used.length === 0 && resortAirports.length > 0 && <p className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-400">No transfers yet.</p>}
+      {used.map((ra) => (
         <div key={ra.iata}>
-          <div className="mb-3 flex items-center gap-2">
-            <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-sm font-bold text-white">{ra.iata}</span>
-            <span className="text-sm font-semibold text-slate-700">{airports.find((a) => a.iata === ra.iata)?.name}</span>
+          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-2">
+            <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">{ra.iata}</span>
+            <span className="text-sm font-semibold text-slate-600">{airports.find((a) => a.iata === ra.iata)?.city}</span>
             <span className="text-xs text-slate-400">{ra.distanceKm} km · {driveTime(ra.driveTimeMin)} to resort</span>
           </div>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -153,15 +171,15 @@ export function TransfersTab({ trip, edit }: TabProps) {
               <OptionCard key={t.id} origin={t.currency} onClick={() => edit('transfers', t, false)} link={t.link} notes={t.notes}
                 title={transferLabel(t.type)}
                 tags={<>
+                  <Badge color="sky">{transferRoute(t)}</Badge>
                   {t.provider && <Badge>{t.provider}</Badge>}
                   {gasPerVehicle(t) > 0 && <Badge color="amber">⛽ {m(gasPerVehicle(t))} gas / car</Badge>}
                 </>}
                 price={m(transferCost(t, people, 2))}
                 unit={gasPerVehicle(t) > 0 ? 'per person incl. gas' : 'per person'}
-                priceSub={`${t.pricing === 'per-vehicle' ? `${m(t.price)} per vehicle` : `${m(t.price)} per person`}${t.oneWay ? ' one way' : ' round trip'}${t.pricing === 'per-vehicle' || gasPerVehicle(t) > 0 ? ` · ${vehiclesNeeded(t, people)} × ${t.vehicleCapacity}-seat for ${people}` : ''}${t.oneWay ? ' · ×2 when used both ways' : ''}`}
+                priceSub={`${t.pricing === 'per-vehicle' ? `${m(t.price)} per vehicle` : `${m(t.price)} per person`}${oneWay(t) ? ' one way' : ' round trip'}${t.pricing === 'per-vehicle' || gasPerVehicle(t) > 0 ? ` · ${vehiclesNeeded(t, people)} × ${t.vehicleCapacity}-seat for ${people}` : ''}${!t.route && t.oneWay ? ' · ×2 when used both ways' : ''}`}
               />
             ))}
-            <AddTile onClick={() => edit('transfers', blankTransfer(ra.iata, ec), true)} label={`Add transfer via ${ra.iata}`} />
           </div>
         </div>
       ))}
@@ -169,13 +187,16 @@ export function TransfersTab({ trip, edit }: TabProps) {
   );
 }
 
-export function HotelsTab({ trip, edit }: TabProps) {
+export function HotelsTab({ trip, friends, edit }: TabProps) {
   const currency = useStore((s) => s.settings.currency);
   const ec = useStore((s) => s.settings.entryCurrency);
+  const setHotelChoice = useStore((s) => s.setHotelChoice);
   const m = (n: number) => money(n, currency);
   const people = Math.max(1, trip.attendeeIds.length);
   const nights = nightsOf(trip.dates);
+  const picks = trip.hotelChoice ?? {};
   return (
+    <div className="space-y-8">
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {trip.hotels.map((h) => (
         <OptionCard key={h.id} origin={h.currency} onClick={() => edit('hotels', h, false)} link={h.link} notes={h.notes}
@@ -191,6 +212,32 @@ export function HotelsTab({ trip, edit }: TabProps) {
         />
       ))}
       <AddTile onClick={() => edit('hotels', blankHotel(ec), true)} label="Add hotel" />
+    </div>
+
+    {trip.hotels.length > 0 && (
+      <section className="card p-6">
+        <h3 className="text-lg font-bold">Who stays where</h3>
+        <p className="mb-4 text-sm text-slate-500">
+          By default everyone stays at the group’s hotel, which the Trip comparison varies. Splitting the group between two places to save money? Pick a hotel for some riders: per-room prices are split between whoever stays there.
+        </p>
+        <div className="space-y-2">
+          {friends.map((f) => {
+            const value = picks[f.id] ?? '';
+            return (
+              <div key={f.id} className="flex flex-wrap items-center gap-3">
+                <span className="flex w-40 items-center gap-2 text-sm font-semibold"><Avatar name={f.name} color={f.color} size={26} /> {f.name}</span>
+                <select className={cx('input w-auto min-w-[14rem] py-1.5 text-xs', value && 'border-sky-300 bg-sky-50/60 font-semibold text-sky-800')}
+                  value={value} onChange={(e) => setHotelChoice(trip.id, f.id, e.target.value || null)}>
+                  <option value="">Group’s hotel</option>
+                  {trip.hotels.map((h) => <option key={h.id} value={h.id}>{h.name || 'Hotel'} · {stayLabel(h.type)}</option>)}
+                  <option value="none">Not staying with us</option>
+                </select>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    )}
     </div>
   );
 }
@@ -397,7 +444,7 @@ function LessonsSection({ trip, friends, edit }: TabProps) {
         <div className="grid gap-3 md:grid-cols-2">
           {lessons.map(({ shop, lesson }) => {
             const riders = lessonRiders(lesson, trip.attendeeIds);
-            const each = lessonShare(lesson, riders.length || (lesson.type === 'private' ? lesson.people : 1));
+            const each = lessonShare(lesson, riders.length || 1);
             return (
               <div key={lesson.id} className="rounded-2xl border border-slate-100 p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -407,7 +454,7 @@ function LessonsSection({ trip, friends, edit }: TabProps) {
                   </div>
                   <div className="text-right">
                     <div className="font-extrabold">{m(each)}</div>
-                    <div className="text-[10px] text-slate-400">per rider{!riders.length && lesson.type === 'private' ? ` if ${lesson.people} share` : ''}</div>
+                    <div className="text-[10px] text-slate-400">{lesson.type === 'private' ? (riders.length ? `each, ${riders.length} sharing` : 'whole lesson, nobody yet') : 'per rider'}</div>
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -421,13 +468,6 @@ function LessonsSection({ trip, friends, edit }: TabProps) {
                     );
                   })}
                 </div>
-                {lesson.type === 'private' && riders.length > 0 && riders.length !== lesson.people && (
-                  <div className="mt-2 text-xs text-amber-600">
-                    {riders.length < lesson.people
-                      ? `Priced for ${lesson.people}: the ${riders.length} assigned split the full price.`
-                      : `Priced for ${lesson.people}, ${riders.length} assigned: each pays the per-person price.`}
-                  </div>
-                )}
                 {lesson.notes && <div className="mt-2 text-xs text-slate-400">{lesson.notes}</div>}
               </div>
             );

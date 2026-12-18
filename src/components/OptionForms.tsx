@@ -1,7 +1,7 @@
 import { Fuel } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { vehiclesNeeded } from '../lib/combinations';
-import { GEAR_PRICE_ROWS, STAY_TYPES, TRANSFER_TYPES } from '../lib/labels';
+import { vehiclesNeeded, withBoardPrices } from '../lib/combinations';
+import { GEAR_PRICE_GROUPS, STAY_TYPES, TRANSFER_ROUTES, TRANSFER_TYPES, transferRoute } from '../lib/labels';
 import { nightsOf } from '../lib/dates';
 import { cx, money, uid } from '../lib/util';
 import { useConverter, useStore, type OptionKind } from '../store/useStore';
@@ -17,14 +17,18 @@ export const blankFlight = (airport: string, direction: Leg, currency: Currency,
   id: uid(), direction, airport, airline: '', homeCity, date, departTime: '', arriveTime: '', when: '', currency, pricePerPerson: 0, trolleyPrice: 0, checkedPrice: 0, link: '', notes: '',
 });
 export const blankTransfer = (airport: string, currency: Currency): TransferOption => ({
-  id: uid(), airport, type: 'shuttle', provider: '', pricing: 'per-person', currency, price: 0, vehicleCapacity: 8, link: '', notes: '',
+  id: uid(), airport, route: 'round', type: 'shuttle', provider: '', pricing: 'per-person', currency, price: 0, vehicleCapacity: 8, link: '', notes: '',
 });
+
+/** Older transfers had a "price is one way" switch and no route: open them as a round trip. */
+const upgradeTransfer = (t: TransferOption): TransferOption =>
+  t.route ? t : { ...t, route: 'round', price: t.oneWay ? t.price * 2 : t.price, oneWay: undefined };
 export const blankHotel = (currency: Currency): HotelOption => ({
   id: uid(), name: '', currency, price: 0, per: 'night', pricing: 'per-room', roomCapacity: 2, type: 'hotel', rating: null, skiInOut: false, walkable: true, liftMin: 0, link: '', notes: '',
 });
 export const blankPass = (currency: Currency): SkiPassOption => ({ id: uid(), name: '', basis: 'whole-stay', currency, price: 0, notes: '' });
 export const blankShop = (currency: Currency): RentalShop => ({
-  id: uid(), name: '', basis: 'whole-stay', currency, prices: {}, lessons: [], link: '', notes: '',
+  id: uid(), name: '', basis: 'whole-stay', currency, prices: {}, boardPrices: true, lessons: [], link: '', notes: '',
 });
 export const blankExpense = (currency: Currency): Expense => ({
   id: uid(), name: '', split: 'shared', currency, amount: { min: 0, max: 0 }, per: 'trip', friendIds: null, notes: '',
@@ -51,7 +55,8 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
   const updateSettings = useStore((s) => s.updateSettings);
   const resort = useStore((s) => s.resorts.find((r) => r.id === trip.resortId));
   const airports = useStore((s) => s.airports);
-  const [draft, setDraft] = useState<AnyOption>(option);
+  const upgrade = (o: AnyOption) => (kind === 'transfers' ? upgradeTransfer(o as TransferOption) : kind === 'shops' ? withBoardPrices(o as RentalShop) : o);
+  const [draft, setDraft] = useState<AnyOption>(() => upgrade(option));
   const endsOf = (o: AnyOption) => {
     const f = o as FlightOption;
     return f.direction === 'return' ? { from: f.airport, to: f.homeCity } : { from: f.homeCity, to: f.airport };
@@ -61,7 +66,7 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
   const resortCodes = (resort?.airports ?? []).map((a) => a.iata);
   const clean = (v: string) => v.trim().toUpperCase();
 
-  useEffect(() => { setDraft(option); setEndsState(endsOf(option)); }, [option]);
+  useEffect(() => { setDraft(upgrade(option)); setEndsState(endsOf(option)); }, [option]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A flight to one of the resort's airports is a departure; from one, a return. */
   const setEnds = (next: { from: string; to: string }) => {
@@ -83,14 +88,14 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
   const needsName = kind === 'skiPasses' || kind === 'shops' || kind === 'expenses';
   const valid = (!needsAirport || !!(draft as FlightOption).airport) && (!needsName || !!(draft as SkiPassOption).name.trim());
 
-  const airportPicker = (value: string, label = 'Airport') => (
+  const airportPicker = (value: string, label = 'Airport', pick: (iata: string) => void = (airport) => set({ airport } as Partial<FlightOption>)) => (
     <Field label={label}>
       <div className="flex flex-wrap gap-1.5">
         {(resort?.airports ?? []).map((a) => (
           <button
             key={a.iata}
             type="button"
-            onClick={() => set({ airport: a.iata } as Partial<FlightOption>)}
+            onClick={() => pick(a.iata)}
             className={cx(
               'rounded-full border px-3 py-1.5 text-sm font-semibold transition',
               value === a.iata ? 'border-sky-400 bg-sky-50 text-sky-800' : 'border-slate-200 text-slate-600 hover:border-slate-300',
@@ -213,9 +218,22 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
           set(type === 'rental-car'
             ? { type, pricing: 'per-vehicle', vehicleCapacity: t.type === 'rental-car' ? t.vehicleCapacity : 5, gas: t.gas ?? defaultGas(roundTripKm, t.currency) }
             : { type, gas: undefined });
+        const route = t.route ?? 'round';
+        const otherHome = Boolean(t.returnAirport && t.returnAirport !== t.airport);
         return (
           <>
-            {airportPicker(t.airport)}
+            <div>
+              <span className="label">Goes</span>
+              <Segmented value={route} onChange={(r) => set({ route: r, returnAirport: r === 'round' ? t.returnAirport : undefined })} options={TRANSFER_ROUTES} />
+            </div>
+            {airportPicker(t.airport, route === 'depart' ? 'Drops you at (flying home)' : 'Picks you up at (landing)')}
+            {route === 'round' && (
+              <div className="-mt-1 space-y-2">
+                <Toggle checked={otherHome} onChange={(on) => set({ returnAirport: on ? (resort?.airports.find((a) => a.iata !== t.airport)?.iata ?? t.airport) : undefined })} label="Returns to a different airport" />
+                {otherHome && airportPicker(t.returnAirport!, 'Drops you at (flying home)', (returnAirport) => set({ returnAirport }))}
+              </div>
+            )}
+            {t.airport && <p className="-mt-1 text-xs font-semibold text-sky-700">🚐 {transferRoute(t)}</p>}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Type">
                 <select className="input" value={t.type} onChange={(e) => setType(e.target.value as TransferOption['type'])}>
@@ -224,18 +242,13 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
               </Field>
               <Field label="Provider"><input className="input" value={t.provider} onChange={(e) => set({ provider: e.target.value })} placeholder="e.g. Ben's Bus" /></Field>
             </div>
-            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-              <div>
-                <span className="label">Pricing</span>
-                <Segmented value={t.pricing} onChange={(pricing) => set({ pricing })} options={[{ value: 'per-person', label: 'Per person' }, { value: 'per-vehicle', label: 'Per vehicle / group' }]} />
-              </div>
-              <div className="pb-1.5">
-                <Toggle checked={Boolean(t.oneWay)} onChange={(oneWay) => set({ oneWay: oneWay || undefined })} label="Price is one way" />
-              </div>
+            <div>
+              <span className="label">Pricing</span>
+              <Segmented value={t.pricing} onChange={(pricing) => set({ pricing })} options={[{ value: 'per-person', label: 'Per person' }, { value: 'per-vehicle', label: 'Per vehicle / group' }]} />
             </div>
-            <p className="-mt-2 text-xs text-slate-400">Landing at one airport and flying home from another? Add a transfer at each; a one-way price is counted once, a round-trip price is halved.</p>
             <div className="grid grid-cols-2 gap-3">
-              <Field label={`${t.oneWay ? 'One way' : 'Round trip'} ${t.pricing === 'per-person' ? 'per person' : 'per vehicle'} (${currency})`}>
+              <Field label={`${route === 'round' ? 'Round trip' : 'One way'} ${t.pricing === 'per-person' ? 'per person' : 'per vehicle'} (${currency})`}
+                hint={route === 'round' ? 'Used for only one way in a plan? Half of it is counted.' : undefined}>
                 <NumberInput value={t.price} onChange={(price) => set({ price })} min={0} />
               </Field>
               {(t.pricing === 'per-vehicle' || t.type === 'rental-car') && (
@@ -343,20 +356,31 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
             </div>
             <div className="rounded-2xl bg-slate-50/80 p-4">
               <span className="label">Item prices ({currency}{s.basis === 'per-day' ? ' / day' : ', whole rental'}) · leave empty if not offered</span>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                {GEAR_PRICE_ROWS.map((row) => (
-                  <label key={row.key} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="text-slate-600">{row.label}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      className="input w-24 py-1.5 text-right"
-                      value={s.prices[row.key] ?? ''}
-                      placeholder={row.key === 'goggles-otg' && s.prices.goggles !== undefined ? String(s.prices.goggles) : '–'}
-                      title={row.key === 'goggles-otg' ? 'Empty: same as goggles' : undefined}
-                      onChange={(e) => setPrice(row.key, e.target.value)}
-                    />
-                  </label>
+              <div className="space-y-4">
+                {GEAR_PRICE_GROUPS.map((g) => (
+                  <div key={g.title}>
+                    <div className="mb-1.5 text-xs font-bold text-slate-700">{g.title}</div>
+                    <div className="divide-y divide-slate-200/70 rounded-xl border border-slate-200/70 bg-white">
+                      {g.rows.map((row) => {
+                        const inherited = row.key === 'goggles-otg' && s.prices['goggles-otg'] === undefined ? s.prices.goggles : undefined;
+                        return (
+                          <label key={row.key} className="flex items-center gap-3 px-3 py-1.5 text-sm">
+                            <span className="w-7 shrink-0 text-center text-xs tracking-tighter">{row.icon}</span>
+                            <span className="min-w-0 flex-1 text-slate-700">{row.label}</span>
+                            {row.key === 'goggles-otg' && <span className="hidden text-[11px] text-slate-400 sm:inline">empty = same as goggles</span>}
+                            <input
+                              type="number"
+                              min={0}
+                              className="input w-24 shrink-0 py-1.5 text-right"
+                              value={s.prices[row.key] ?? ''}
+                              placeholder={inherited !== undefined ? String(inherited) : '–'}
+                              onChange={(e) => setPrice(row.key, e.target.value)}
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>

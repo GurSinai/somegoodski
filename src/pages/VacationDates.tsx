@@ -1,8 +1,8 @@
-import { ChevronRight, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import AvailabilityBoard from '../components/AvailabilityBoard';
-import VacationTabs from '../components/VacationTabs';
-import { Empty, PageHeader } from '../components/ui';
+import VacationHeader from '../components/VacationTabs';
+import { Empty } from '../components/ui';
 import { formatRange, nightsOf } from '../lib/dates';
 import { useActiveWinter, useStore, useVacation, useVacationPeople } from '../store/useStore';
 import type { DateRange } from '../types';
@@ -28,22 +28,12 @@ export default function VacationDates() {
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-1.5 text-sm text-slate-400">
-        <Link to={`/w/${winter.id}`} className="hover:text-slate-800">Winter {winter.year}</Link>
-        <ChevronRight size={14} />
-        <Link to={`/w/${winter.id}/v/${vacation.id}`} className="hover:text-slate-800">{vacation.name}</Link>
-        <ChevronRight size={14} />
-        <span className="text-slate-700">Dates</span>
-      </div>
-      <PageHeader
-        title={`When can the ${vacation.name} crew go?`}
-        subtitle={
-          vacation.dates
-            ? `Planned around ${formatRange(vacation.dates)} · ${nightsOf(vacation.dates)} nights. Each resort has its own dates (shown as dashed rings). Drag across days or pick a best window to change it.`
-            : 'Drag across days or pick a best window to set the dates new resorts start with.'
-        }
-      />
-      <VacationTabs winterId={winter.id} vacationId={vacation.id} active="dates" />
+      <VacationHeader winter={winter} vacation={vacation} active="dates" />
+      <p className="mb-5 text-sm text-slate-500">
+        {vacation.dates
+          ? `Planned around ${formatRange(vacation.dates)} · ${nightsOf(vacation.dates)} nights. Each resort has its own dates (shown as dashed rings). Drag across days or pick a best window to change it.`
+          : 'Drag across days or pick a best window to set the dates new resorts start with.'}
+      </p>
 
       {people.length === 0 ? (
         <Empty icon={<Users size={26} />} title="Nobody’s going yet">

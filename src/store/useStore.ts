@@ -48,6 +48,7 @@ interface Actions {
   removeOption: (tripId: string, kind: OptionKind, optionId: string) => void;
   /** null clears the override (back to the group default). */
   setFlightChoice: (tripId: string, friendId: string, leg: Leg, choice: LegChoice | null) => void;
+  setHotelChoice: (tripId: string, friendId: string, hotelId: string | null) => void;
   setPassChoice: (tripId: string, friendId: string, passId: string | null) => void;
   setShopChoice: (tripId: string, friendId: string, shopId: string | null) => void;
   // resorts & airports
@@ -300,6 +301,8 @@ export const useStore = create<Store>()(
             return { ...t, flightChoice: { ...t.flightChoice, [friendId]: mine } };
           }),
         })),
+      setHotelChoice: (tripId, friendId, hotelId) =>
+        set((s) => ({ trips: mapById(s.trips, tripId, (t) => ({ ...t, hotelChoice: withKey(t.hotelChoice ?? {}, friendId, hotelId) })) })),
       setPassChoice: (tripId, friendId, passId) =>
         set((s) => ({ trips: mapById(s.trips, tripId, (t) => ({ ...t, passChoice: withKey(t.passChoice, friendId, passId) })) })),
       setShopChoice: (tripId, friendId, shopId) =>

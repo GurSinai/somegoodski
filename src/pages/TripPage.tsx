@@ -1,6 +1,7 @@
-import { BedDouble, Bus, ChevronRight, ClipboardList, ExternalLink, FileDown, Plane, Receipt, Scale, Shirt, Star, Ticket, Trash2, Trophy } from 'lucide-react';
+import { BedDouble, Briefcase, Bus, ChevronRight, ClipboardList, ExternalLink, FileDown, Plane, Receipt, Scale, Shirt, Star, Ticket, Trash2, Trophy } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { LuggageEditor } from '../components/Bags';
 import OptionDrawer, { type AnyOption, type OptionKind } from '../components/OptionForms';
 import { SectionExportDrawer, type ExportSection } from '../components/SectionReports';
 import TripComparison from '../components/TripComparison';
@@ -13,7 +14,7 @@ import { pricedTrip, useActiveWinter, useConverter, useResort, useStore, useTrip
 import { driveTime } from './Resorts';
 import { SummaryView } from './VacationSummary';
 
-type Tab = OptionKind | 'compare' | 'summary';
+type Tab = OptionKind | 'luggage' | 'compare' | 'summary';
 
 export default function TripPage() {
   const { vacationId, tripId } = useParams();
@@ -53,6 +54,7 @@ export default function TripPage() {
     { value: 'skiPasses', label: 'Ski passes', icon: <Ticket size={15} />, count: trip.skiPasses.length },
     { value: 'shops', label: 'Ski stores', icon: <Shirt size={15} />, count: trip.shops.length },
     { value: 'expenses', label: 'Expenses', icon: <Receipt size={15} />, count: trip.expenses.length },
+    { value: 'luggage', label: 'Luggage', icon: <Briefcase size={15} />, count: vacation.luggage.length },
     { value: 'compare', label: 'Trip comparison', icon: <Scale size={15} /> },
     { value: 'summary', label: 'Summary', icon: <ClipboardList size={15} /> },
   ];
@@ -118,14 +120,14 @@ export default function TripPage() {
             </button>
           ))}
         </div>
-        {tab !== 'summary' && <Button size="sm" onClick={() => setExporting(true)}><FileDown size={14} /> PDF</Button>}
+        {tab !== 'summary' && tab !== 'luggage' && <Button size="sm" onClick={() => setExporting(true)}><FileDown size={14} /> PDF</Button>}
         {!trip.dates && <Badge color="amber">Set this trip’s dates to price per-night and per-day items</Badge>}
       </div>
 
       {exporting && (
         <SectionExportDrawer
           data={{ trip: pt, vacation, resort, airports, friends: going, currency }}
-          initial={tab === 'compare' || tab === 'summary' ? 'airports' : (tab as ExportSection)}
+          initial={tab === 'compare' || tab === 'summary' || tab === 'luggage' ? 'airports' : (tab as ExportSection)}
           onClose={() => setExporting(false)}
         />
       )}
@@ -135,6 +137,10 @@ export default function TripPage() {
       {tab === 'skiPasses' && <PassesTab {...tabProps} />}
       {tab === 'shops' && <RentalTab {...tabProps} />}
       {tab === 'expenses' && <ExpensesTab {...tabProps} />}
+      {tab === 'luggage' && (
+        <LuggageEditor vacation={vacation} friends={going}
+          intro={`Now that prices are in, decide who takes a trolley or a checked bag (ski bags count as checked). The bags are the same on every resort of ${vacation.name} and on its Plan page; prices come from each flight.`} />
+      )}
       {tab === 'compare' && <TripComparison trip={pt} vacation={vacation} friends={going} onSummary={() => { setTab('summary'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
       {tab === 'summary' && (
         <>

@@ -1,11 +1,10 @@
-import { ArrowLeft, ChevronRight, ClipboardList, NotebookPen, Users } from 'lucide-react';
+import { ArrowLeft, ClipboardList, NotebookPen, Users } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { BagStepper, useBags } from '../components/Bags';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
 import { Band, DocHeader } from '../components/PdfTemplate';
 import { FriendReport, GroupReport, PerPersonBlock, ReportSections, reportHeader } from '../components/Reports';
 import { Avatar, Button } from '../components/ui';
-import VacationTabs from '../components/VacationTabs';
+import VacationHeader from '../components/VacationTabs';
 import { fileSafe } from '../lib/pdf';
 import { vacationPlan } from '../lib/plan';
 import { cx } from '../lib/util';
@@ -20,19 +19,7 @@ export default function VacationSummary() {
   if (!vacation) return <div className="text-slate-500">Vacation not found. <Link to={`/w/${winter.id}`} className="text-sky-600">Back</Link></div>;
   return (
     <div>
-      <div className="mb-4 flex items-center gap-1.5 text-sm text-slate-400">
-        <Link to={`/w/${winter.id}`} className="hover:text-slate-800">Winter {winter.year}</Link>
-        <ChevronRight size={14} />
-        <Link to={`/w/${winter.id}/v/${vacation.id}`} className="hover:text-slate-800">{vacation.name}</Link>
-        <ChevronRight size={14} />
-        <span className="text-slate-700">Summary</span>
-      </div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <Link to={`/w/${winter.id}/v/${vacation.id}`}>
-          <Button variant="ghost" size="sm"><ArrowLeft size={15} /> Back to {vacation.name}</Button>
-        </Link>
-      </div>
-      <VacationTabs winterId={winter.id} vacationId={vacation.id} active="summary" />
+      <VacationHeader winter={winter} vacation={vacation} active="summary" />
       <SummaryView vacation={vacation} />
     </div>
   );
@@ -50,7 +37,6 @@ export function SummaryView({ vacation, onCompare }: { vacation: Vacation; onCom
   const data = useReportData(vacation, plan, friends);
   const resorts = useStore((s) => s.resorts);
   const exporter = usePdfExport();
-  const bags = useBags(vacation);
   const [params, setParams] = useSearchParams();
   const vacationUrl = `/w/${vacation.winterId}/v/${vacation.id}`;
   // where a plan gets picked: the chosen resort's comparison, else the first resort's
@@ -118,16 +104,7 @@ export function SummaryView({ vacation, onCompare }: { vacation: Vacation; onCom
           riderId={rider?.id}
           summary={rider ? undefined : <PlannerNote vacation={vacation} />}
           perPerson={
-            <PerPersonBlock d={data} onRider={show} extraCol={{
-              label: 'Set bags',
-              cell: (id) => (
-                <div className="flex items-center gap-1" title={bags.inShared(id) ? 'Also shares a bag (set on the Plan page)' : undefined}>
-                  <BagStepper bags={bags} friendId={id} type="trolley" icon />
-                  <BagStepper bags={bags} friendId={id} type="checked" icon />
-                  {bags.inShared(id) && <span className="text-[10px] text-slate-400">+ shared</span>}
-                </div>
-              ),
-            }} />
+            <PerPersonBlock d={data} onRider={show} />
           }
         />
       </div>

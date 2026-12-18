@@ -1,13 +1,13 @@
-import { AlertTriangle, ArrowDownUp, Check, ClipboardList, Columns3, ExternalLink, LayoutGrid, Pin, Rows3, Trophy, X } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AlertTriangle, ArrowDownUp, ArrowRight, Check, ClipboardList, Columns3, ExternalLink, LayoutGrid, Pin, Rows3, Trophy, X } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { buildCombos, withinEveryonesBudget, type Combo } from '../lib/combinations';
-import { nightsOf, flightWhen } from '../lib/dates';
-import { STAY_TYPES, liftLabel, liftRank, stayLabel, transferLabel, comboTransferLabel, comboVia } from '../lib/labels';
+import { buildCombos, gearKeys, transfersComplete, withinEveryonesBudget, type Combo } from '../lib/combinations';
+import { formatRange, nightsOf, flightWhen } from '../lib/dates';
+import { STAY_TYPES, gearLabel, liftLabel, liftRank, stayLabel, transferLabel, transferRoute, comboTransferLabel, comboVia } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
 import { useStore } from '../store/useStore';
 import type { FlightOption, PricedTrip, Vacation, WinterFriend } from '../types';
-import CostBar, { CostLegend } from './CostBar';
+import CostBar, { COST_COLORS, CostLegend } from './CostBar';
 import { Avatar, Badge, Button, Empty, Segmented, Toggle } from './ui';
 
 type SortKey = 'total' | 'flight' | 'hotel' | 'walk' | 'drive' | 'outDate' | 'retDate' | 'retLate';
@@ -76,6 +76,8 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
     return Object.fromEntries(Object.entries(savedFixed).filter(([, id]) => id && ids.has(id)));
   }, [savedFixed, trip]);
   const [focusId, setFocusId] = useState<string | null>(trip.selectedComboId);
+  const [openId, setOpenId] = useState<string | null>(null); // the combination showing its price breakdown
+  const pick = (id: string) => { setFocusId(id); setOpenId((o) => (o === id ? null : id)); };
 
   const m = (n: number) => money(n, currency);
   const mr = (r: { min: number; max: number }) => moneyRange(r, currency);
@@ -118,46 +120,66 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
   const focus = all.find((c) => c.id === focusId) ?? null;
   const pinnedCombos = pinned.map((id) => all.find((c) => c.id === id)).filter(Boolean) as Combo[];
   const togglePin = (id: string) => setPinned((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 3 ? p : [...p, id]));
-  const airportsUsed = [...new Set(all.flatMap((c) => [c.airport, c.leaveAirport]))];
   const landings = [...new Set(all.map((c) => c.airport))];
   const leavings = [...new Set(all.map((c) => c.leaveAirport))];
   const hasRanges = all.some((c) => c.groupTotal.max !== c.groupTotal.min);
   const fix = (k: FixKey, id: string | undefined) => setFixed((f) => ({ ...f, [k]: f[k] === id ? undefined : id }));
   const pinOf = (k: FixKey, id: string | undefined, label: string) => (id ? <PinButton on={fixed[k] === id} onClick={() => fix(k, id)} label={label} /> : null);
   const anyFixed = Object.values(fixed).some(Boolean);
+  const active = 'border-sky-300 bg-sky-50/60 font-semibold text-sky-800';
   const fixSelect = (k: FixKey, label: string, options: { id: string; text: string }[]) => (
     <select
-      className={cx('input w-full py-1.5 text-xs sm:w-auto sm:max-w-[16rem]', fixed[k] && 'border-sky-300 bg-sky-50/60 font-semibold text-sky-800')}
+      className={cx('input w-full py-1.5 text-xs', fixed[k] && active)}
       value={fixed[k] ?? ''}
       onChange={(e) => setFixed((f) => ({ ...f, [k]: e.target.value || undefined }))}
-      aria-label={`Pinned ${label}`}
+      aria-label={label}
     >
       <option value="">{label}: any</option>
-      {options.map((o) => <option key={o.id} value={o.id}>📌 {label.split(" ")[0]} {o.text}</option>)}
+      {options.map((o) => <option key={o.id} value={o.id}>📌 {o.text}</option>)}
     </select>
   );
   const flightText = (f: FlightOption) => [f.airline || 'Flight', f.direction === 'outbound' ? `→ ${f.airport}` : `${f.airport} →`, flightWhen(f), m(f.pricePerPerson)].filter(Boolean).join(' · ');
+  /** One dropdown per leg: any flight, any flight at an airport, or one specific flight. */
+  const legSelect = (k: 'outbound' | 'ret') => {
+    const out = k === 'outbound';
+    const ap = out ? airport : leaveAirport;
+    const setAp = out ? setAirport : setLeaveAirport;
+    const value = fixed[k] ?? (ap ? `ap:${ap}` : '');
+    return (
+      <select
+        className={cx('input w-full py-1.5 text-xs', value && active)}
+        value={value}
+        aria-label={out ? 'Departure' : 'Return'}
+        onChange={(e) => {
+          const v = e.target.value;
+          setAp(v.startsWith('ap:') ? v.slice(3) : '');
+          setFixed((f) => ({ ...f, [k]: v && !v.startsWith('ap:') ? v : undefined }));
+        }}
+      >
+        <option value="">{out ? '🛫 Departure: any' : '🛬 Return: any'}</option>
+        <optgroup label="Airport">
+          {(out ? landings : leavings).map((a) => <option key={a} value={`ap:${a}`}>{out ? `🛫 Land at ${a}` : `🛬 Fly home from ${a}`}</option>)}
+        </optgroup>
+        <optgroup label="Flight">
+          {trip.flights.filter((f) => f.direction === (out ? 'outbound' : 'return')).map((f) => <option key={f.id} value={f.id}>📌 {flightText(f)}</option>)}
+        </optgroup>
+      </select>
+    );
+  };
+  const anyFilter = anyFixed || Boolean(airport || leaveAirport);
+  const target = focus ?? all.find((c) => c.id === trip.selectedComboId) ?? combos[0] ?? null;
 
   return (
     <div className="space-y-5">
-      {/* Summary strip */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Summary label="Combinations" value={String(all.length)} sub={`${airportsUsed.length} airport${airportsUsed.length > 1 ? 's' : ''}`} />
-        <Summary label="Cheapest / person" value={cheapestId ? mr(all.find((c) => c.id === cheapestId)!.perPerson) : '—'} sub="average" />
-        <Summary label="Group" value={`${friends.length} riders`} sub={`${nightsOf(trip.dates)} nights`} />
-        <Summary label="Within everyone’s budget" value={String(all.filter(withinEveryonesBudget).length)} sub="combinations" />
-      </div>
-
-      {/* Filters */}
-      <div className="card flex flex-wrap items-center gap-3 p-3">
-        <select className={cx('input w-auto py-1.5', airport && 'border-sky-300 bg-sky-50/60 font-semibold text-sky-800')} value={airport} onChange={(e) => setAirport(e.target.value)} aria-label="Departure lands at">
-          <option value="">🛫 Any arrival airport</option>
-          {landings.map((a) => <option key={a} value={a}>🛫 Land at {a}</option>)}
-        </select>
-        <select className={cx('input w-auto py-1.5', leaveAirport && 'border-sky-300 bg-sky-50/60 font-semibold text-sky-800')} value={leaveAirport} onChange={(e) => setLeaveAirport(e.target.value)} aria-label="Return leaves from">
-          <option value="">🛬 Any return airport</option>
-          {leavings.map((a) => <option key={a} value={a}>🛬 Fly home from {a}</option>)}
-        </select>
+      {/* Filters: each dropdown takes an airport or one specific option */}
+      <div className={cx('card space-y-3 p-3', anyFilter && 'border-sky-200')}>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {legSelect('outbound')}
+          {legSelect('ret')}
+          {fixSelect('transfer', '🚐 Transfer', trip.transfers.map((t) => ({ id: t.id, text: [transferLabel(t.type), t.provider, transferRoute(t)].filter(Boolean).join(' · ') })))}
+          {fixSelect('hotel', '🏨 Hotel', trip.hotels.map((h) => ({ id: h.id, text: h.name || 'Hotel' })))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
         <select className="input w-auto py-1.5" value={stayType} onChange={(e) => setStayType(e.target.value)}>
           <option value="">Any stay</option>
           {STAY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
@@ -169,6 +191,7 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
         <Toggle checked={skiInOut} onChange={setSkiInOut} label="Ski-in/out" />
         <Toggle checked={inBudget} onChange={setInBudget} label="Within budgets" />
         <Toggle checked={hideIncomplete} onChange={setHideIncomplete} label="Hide incomplete" />
+        {anyFilter && <button onClick={() => { setFixed({}); setAirport(''); setLeaveAirport(''); }} className="text-xs font-semibold text-sky-700 hover:underline">Clear picks</button>}
         <div className="ml-auto flex items-center gap-2">
           <select className="input w-auto py-1.5" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
             <option value="total">Sort: total / person</option>
@@ -182,18 +205,7 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
           </select>
           <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'table', label: <Rows3 size={15} /> }, { value: 'cards', label: <LayoutGrid size={15} /> }]} />
         </div>
-      </div>
-
-      {/* Pinned options */}
-      <div className={cx('card flex flex-wrap items-center gap-2 p-3', anyFixed && 'border-sky-200 bg-sky-50/40')}>
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500"><Pin size={13} /> Pin</span>
-        {fixSelect('outbound', '🛫 Departure', trip.flights.filter((f) => f.direction === 'outbound').map((f) => ({ id: f.id, text: flightText(f) })))}
-        {fixSelect('ret', '🛬 Return', trip.flights.filter((f) => f.direction === 'return').map((f) => ({ id: f.id, text: flightText(f) })))}
-        {fixSelect('transfer', '🚐 Transfer', trip.transfers.map((t) => ({ id: t.id, text: [t.airport, transferLabel(t.type), t.provider].filter(Boolean).join(' · ') })))}
-        {fixSelect('hotel', '🏨 Hotel', trip.hotels.map((h) => ({ id: h.id, text: h.name || 'Hotel' })))}
-        {anyFixed
-          ? <button onClick={() => setFixed({})} className="ml-auto text-xs font-semibold text-sky-700 hover:underline">Unpin all</button>
-          : <span className="text-xs text-slate-400">or tap 📌 next to an option below to see only combinations with it</span>}
+        </div>
       </div>
 
       {/* Pinned side-by-side */}
@@ -272,16 +284,17 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
               {combos.map((c) => {
                 const selected = trip.selectedComboId === c.id;
                 return (
-                  <tr key={c.id} onClick={() => setFocusId(c.id)}
+                  <Fragment key={c.id}>
+                  <tr onClick={() => pick(c.id)}
                     className={cx('cursor-pointer transition', focusId === c.id ? 'bg-sky-50/70' : 'hover:bg-slate-50/70', selected && 'bg-emerald-50/70')}>
                     <td className="px-4 py-3"><div className="flex items-start gap-1"><div className="min-w-0 flex-1"><LegCell f={c.outbound} m={m} /></div>{pinOf('outbound', c.outbound?.id, 'departure')}</div></td>
                     <td className="px-3 py-3"><div className="flex items-start gap-1"><div className="min-w-0 flex-1"><LegCell f={c.ret} m={m} /></div>{pinOf('ret', c.ret?.id, 'return')}</div></td>
                     <td className="px-3 py-3">
                       <div className="flex items-start gap-1"><div className="min-w-0 flex-1">
-                      {c.transfer && (c.leaveAirport === c.airport || c.transferBack) ? (
+                      {transfersComplete(c) ? (
                         <><div>{comboTransferLabel(c)}</div><div className="text-xs text-slate-500">{m(c.parts.transfer)} · {drive(c.airport)} min</div></>
                       ) : <Badge color="amber"><AlertTriangle size={11} /> none {c.transfer ? `to ${c.leaveAirport}` : `from ${c.airport}`}</Badge>}
-                      </div>{c.leaveAirport === c.airport && pinOf('transfer', c.transfer?.id, 'transfer')}</div>
+                      </div>{!c.transferBack && pinOf('transfer', c.transfer?.id, 'transfer')}</div>
                     </td>
                     <td className="px-3 py-3">
                       <div className="flex items-start gap-1"><div className="min-w-0 flex-1">
@@ -310,6 +323,10 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
                       </button>
                     </td>
                   </tr>
+                  {openId === c.id && (
+                    <tr className="bg-sky-50/40"><td colSpan={8} className="px-4 pb-4 pt-1"><Breakdown c={c} m={m} mr={mr} /></td></tr>
+                  )}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -318,7 +335,7 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {combos.map((c) => (
-            <div key={c.id} onClick={() => setFocusId(c.id)}
+            <div key={c.id} onClick={() => pick(c.id)}
               className={cx('card cursor-pointer p-5 transition hover:shadow-lift', focusId === c.id && 'ring-2 ring-sky-300', trip.selectedComboId === c.id && 'border-emerald-200 bg-emerald-50/50')}>
               <div className="flex items-start justify-between">
                 <div>
@@ -336,9 +353,10 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
               <div className="mt-3 space-y-1 text-xs text-slate-600">
                 <Line k="🛫 Departure" v={c.outbound ? `${flightName(c.outbound)} · ${m(c.outbound.pricePerPerson)}` : 'missing'} warn={!c.outbound} pin={pinOf('outbound', c.outbound?.id, 'departure')} />
                 <Line k="🛬 Return" v={c.ret ? `${flightName(c.ret)} · ${m(c.ret.pricePerPerson)}` : 'missing'} warn={!c.ret} pin={pinOf('ret', c.ret?.id, 'return')} />
-                <Line k="🚐 Transfer" v={c.transfer || c.transferBack ? `${comboTransferLabel(c)} · ${m(c.parts.transfer)}` : 'missing'} warn={!c.transfer || (c.leaveAirport !== c.airport && !c.transferBack)} pin={c.leaveAirport === c.airport ? pinOf('transfer', c.transfer?.id, 'transfer') : null} />
+                <Line k="🚐 Transfer" v={c.transfer || c.transferBack ? `${comboTransferLabel(c)} · ${m(c.parts.transfer)}` : 'missing'} warn={!transfersComplete(c)} pin={!c.transferBack ? pinOf('transfer', c.transfer?.id, 'transfer') : null} />
                 <Line k="🏨 Hotel" v={c.hotel ? `${stayLabel(c.hotel.type)}${c.hotel.skiInOut ? ' · ski-in/out' : ''} · ${m(c.parts.hotel)}` : 'missing'} warn={!c.hotel} pin={pinOf('hotel', c.hotel?.id, 'hotel')} />
               </div>
+              {openId === c.id && <div className="mt-3 border-t border-slate-100 pt-3"><Breakdown c={c} m={m} mr={mr} /></div>}
             </div>
           ))}
         </div>
@@ -439,6 +457,109 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
           </div>
         </div>
       )}
+
+      {target && <MissingOrItinerary c={target} trip={trip} friends={friends} m={m} />}
+    </div>
+  );
+}
+
+/** The average price per person, part by part, adding up to the plan's total. */
+function Breakdown({ c, m, mr }: { c: Combo; m: (n: number) => string; mr: (r: { min: number; max: number }) => string }) {
+  const n = Math.max(1, c.costs.length);
+  const avg = (fn: (x: Combo['costs'][number]) => number) => c.costs.reduce((s, x) => s + fn(x), 0) / n;
+  const extras = { min: avg((x) => x.expenses.min), max: avg((x) => x.expenses.max) };
+  const parts: [string, string, string][] = [
+    ['🛫 Flights', m(avg((x) => x.flights)), COST_COLORS.flight],
+    ['🧳 Bags', m(avg((x) => x.luggage)), COST_COLORS.flight],
+    ['🚐 Transfer', m(avg((x) => x.transfer)), COST_COLORS.transfer],
+    ['🏨 Hotel', m(avg((x) => x.hotel)), COST_COLORS.hotel],
+    ['🎫 Ski pass', m(avg((x) => x.skiPass)), COST_COLORS.liftPass],
+    ['🎿 Rental', m(avg((x) => x.rental)), COST_COLORS.extras],
+    ['🎓 Lessons', m(avg((x) => x.lessons)), COST_COLORS.extras],
+    ['🧾 Extras', mr(extras), COST_COLORS.extras],
+  ];
+  return (
+    <div onClick={(e) => e.stopPropagation()} className="cursor-default">
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Average per person</div>
+      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+        {parts.map(([label, value, color], i) => (
+          <Fragment key={label}>
+            {i > 0 && <span className="text-slate-300">+</span>}
+            <span className="rounded-lg border border-slate-100 bg-white px-2 py-1" style={{ borderLeft: `3px solid ${color}` }}>
+              <span className="block text-[10px] text-slate-400">{label}</span>
+              <span className="font-semibold">{value}</span>
+            </span>
+          </Fragment>
+        ))}
+        <span className="text-slate-300">=</span>
+        <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-white">
+          <span className="block text-[10px] text-white/60">Per person</span>
+          <span className="font-extrabold">{mr(c.perPerson)}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** What the plan still lacks; once nothing is missing, the trip in order from flight out to flight home. */
+function MissingOrItinerary({ c, trip, friends, m }: { c: Combo; trip: PricedTrip; friends: WinterFriend[]; m: (n: number) => string }) {
+  const name = (id: string) => friends.find((f) => f.id === id)?.name ?? '?';
+  const missing: string[] = [];
+  if (!trip.dates) missing.push('Trip dates');
+  if (!c.outbound) missing.push('🛫 A departure flight');
+  if (!c.ret) missing.push('🛬 A return flight');
+  if (!c.transfer && !c.transferBack) missing.push(`🚐 A transfer from ${c.airport}`);
+  else if (!transfersComplete(c)) missing.push(c.transfer ? `🚐 A transfer home to ${c.leaveAirport}` : `🚐 A transfer from ${c.airport}`);
+  if (!c.hotel && !c.costs.some((x) => x.stay)) missing.push('🏨 A hotel');
+  if (!trip.skiPasses.length) missing.push('🎫 Ski pass prices');
+  const renters = friends.filter((f) => gearKeys(f).length);
+  if (renters.length && !trip.shops.length) missing.push(`🎿 Gear rental for ${renters.map((f) => f.name).join(', ')}`);
+  for (const x of c.costs) if (x.quote?.missing.length) missing.push(`🎿 ${name(x.friendId)}: ${x.quote.shop.name} has no ${x.quote.missing.map(gearLabel).join(', ').toLowerCase()}`);
+  const noLesson = friends.filter((f) => f.lessons.wanted && !c.costs.find((x) => x.friendId === f.id)?.lessonLines.length);
+  if (noLesson.length) missing.push(`🎓 Lessons for ${noLesson.map((f) => f.name).join(', ')}`);
+
+  if (missing.length) {
+    return (
+      <div className="card border-amber-200 bg-amber-50/50 p-5">
+        <h3 className="flex items-center gap-2 font-bold text-amber-900"><AlertTriangle size={16} /> Still missing for this plan</h3>
+        <p className="mb-3 text-xs text-amber-800/80">Add these to see the full price and the trip’s itinerary.</p>
+        <ul className="grid gap-1.5 text-sm text-slate-700 sm:grid-cols-2">
+          {missing.map((x) => <li key={x} className="rounded-xl bg-white px-3 py-2 shadow-sm">{x}</li>)}
+        </ul>
+      </div>
+    );
+  }
+
+  const day = (f: FlightOption | null) => (f ? flightWhen(f) : '');
+  const stays = [...new Map(c.costs.filter((x) => x.stay).map((x) => [x.stay!.id, x.stay!])).values()];
+  const shops = [...new Map(c.costs.filter((x) => x.quote && x.rental).map((x) => [x.quote!.shop.id, x.quote!.shop.name])).values()];
+  const passes = [...new Set(c.costs.map((x) => x.pass?.name).filter(Boolean))];
+  const lessons = [...new Set(c.costs.flatMap((x) => x.lessonLines.map((l) => l.shop.name)))];
+  const back = c.transferBack ?? c.transfer;
+  const steps: { icon: string; title: string; sub: string; color: string }[] = [
+    { icon: '🛫', title: `${c.outbound!.airline || 'Flight'} ${c.outbound!.homeCity || ''} → ${c.outbound!.airport}`, sub: day(c.outbound), color: COST_COLORS.flight },
+    { icon: '🚐', title: transferLabel(c.transfer!.type), sub: `${c.airport} → resort${c.transfer!.provider ? ` · ${c.transfer!.provider}` : ''}`, color: COST_COLORS.transfer },
+    { icon: '🏨', title: stays.map((h) => h.name || 'Hotel').join(' + '), sub: `${nightsOf(trip.dates)} nights · ${formatRange(trip.dates)}`, color: COST_COLORS.hotel },
+    ...(shops.length ? [{ icon: '🎿', title: 'Gear rental', sub: shops.join(', '), color: COST_COLORS.extras }] : []),
+    ...(passes.length ? [{ icon: '🎫', title: 'Ski pass', sub: passes.join(', '), color: COST_COLORS.liftPass }] : []),
+    ...(lessons.length ? [{ icon: '🎓', title: 'Lessons', sub: lessons.join(', '), color: COST_COLORS.extras }] : []),
+    { icon: '🚐', title: transferLabel(back!.type), sub: `resort → ${c.leaveAirport}${back!.provider ? ` · ${back!.provider}` : ''}`, color: COST_COLORS.transfer },
+    { icon: '🛬', title: `${c.ret!.airline || 'Flight'} ${c.ret!.airport} → ${c.ret!.homeCity || ''}`, sub: day(c.ret), color: COST_COLORS.flight },
+  ];
+  return (
+    <div className="card p-5">
+      <h3 className="mb-3 flex items-center gap-2 font-bold"><Check size={16} className="text-emerald-600" /> Itinerary <span className="text-xs font-normal text-slate-400">{m(c.perPerson.min)}{c.perPerson.max !== c.perPerson.min ? '+' : ''} per person</span></h3>
+      <div className="flex flex-wrap items-stretch gap-1.5">
+        {steps.map((s, i) => (
+          <Fragment key={i}>
+            {i > 0 && <ArrowRight size={14} className="self-center text-slate-300" />}
+            <div className="min-w-[7.5rem] max-w-[14rem] rounded-xl border border-slate-100 bg-white px-3 py-2" style={{ borderTop: `3px solid ${s.color}` }}>
+              <div className="text-sm font-semibold">{s.icon} {s.title}</div>
+              {s.sub && <div className="text-[11px] text-slate-500">{s.sub}</div>}
+            </div>
+          </Fragment>
+        ))}
+      </div>
     </div>
   );
 }
@@ -450,16 +571,6 @@ function LegCell({ f, m }: { f: FlightOption | null; m: (n: number) => string })
       <div className="font-semibold">{f.airline || 'Flight'} <span className="font-normal text-slate-400">{f.airport}</span></div>
       <div className="text-xs text-slate-500">{m(f.pricePerPerson)}{flightWhen(f) ? ` · ${flightWhen(f)}` : ''}</div>
     </>
-  );
-}
-
-function Summary({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="card p-4">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{label}</div>
-      <div className="mt-1 text-xl font-extrabold">{value}</div>
-      {sub && <div className="text-xs text-slate-500">{sub}</div>}
-    </div>
   );
 }
 
