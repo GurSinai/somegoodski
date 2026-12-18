@@ -99,7 +99,7 @@ export function gearKeys(f: WinterFriend): GearPriceKey[] {
 }
 
 /** A store's price for an item; over-glasses goggles fall back to its goggles price when not listed separately. */
-const itemPrice = (shop: RentalShop, key: GearPriceKey) =>
+export const itemPrice = (shop: RentalShop, key: GearPriceKey) =>
   shop.prices[key] ?? (key === 'goggles-otg' ? shop.prices.goggles : undefined);
 
 /** Gear rental at one store. */

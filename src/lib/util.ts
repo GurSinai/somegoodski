@@ -37,3 +37,9 @@ export function moneyRange(r: Range, currency: string): string {
   const max = money(r.max, currency).replace(/^[^\d-]+/, '');
   return `${money(r.min, currency)}–${max}`;
 }
+
+/** A pasted booking link, shortened to its site for display: "goldcar.es". */
+export const isLink = (s: string) => /^https?:\/\//i.test(s.trim());
+export const linkSite = (url: string) => {
+  try { return new URL(url.trim()).hostname.replace(/^www\./, ''); } catch { return 'link'; }
+};

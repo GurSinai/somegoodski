@@ -11,8 +11,9 @@ import { formatRange, nightsOf } from '../lib/dates';
 import { cx } from '../lib/util';
 import { pricedTrip, useActiveWinter, useConverter, useResort, useStore, useTrip, useVacation, useVacationPeople } from '../store/useStore';
 import { driveTime } from './Resorts';
+import { SummaryView } from './VacationSummary';
 
-type Tab = OptionKind | 'compare';
+type Tab = OptionKind | 'compare' | 'summary';
 
 export default function TripPage() {
   const { vacationId, tripId } = useParams();
@@ -53,6 +54,7 @@ export default function TripPage() {
     { value: 'shops', label: 'Ski stores', icon: <Shirt size={15} />, count: trip.shops.length },
     { value: 'expenses', label: 'Expenses', icon: <Receipt size={15} />, count: trip.expenses.length },
     { value: 'compare', label: 'Trip comparison', icon: <Scale size={15} /> },
+    { value: 'summary', label: 'Summary', icon: <ClipboardList size={15} /> },
   ];
 
   return (
@@ -101,14 +103,14 @@ export default function TripPage() {
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap gap-1 rounded-2xl border border-slate-100 bg-slate-100/70 p-1 md:flex-nowrap md:overflow-x-auto md:rounded-full md:[scrollbar-width:none]">
+        <div className="flex flex-wrap gap-1 rounded-2xl border border-slate-100 bg-slate-100/70 p-1 xl:flex-nowrap xl:rounded-full">
           {tabs.map((t) => (
             <button
               key={t.value}
               onClick={() => setTab(t.value)}
               className={cx(
                 'flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition',
-                tab === t.value ? (t.value === 'compare' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-900 shadow-sm') : 'text-slate-500 hover:text-slate-800',
+                tab === t.value ? (t.value === 'compare' || t.value === 'summary' ? 'bg-slate-900 text-white shadow-sm' : 'bg-white text-slate-900 shadow-sm') : 'text-slate-500 hover:text-slate-800',
               )}
             >
               {t.icon} {t.label}
@@ -116,19 +118,14 @@ export default function TripPage() {
             </button>
           ))}
         </div>
-        {chosen && trip.selectedComboId && (
-          <Link to={`${vacationUrl}/summary`}>
-            <Button variant="accent" size="sm"><ClipboardList size={14} /> Vacation summary →</Button>
-          </Link>
-        )}
-        <Button size="sm" onClick={() => setExporting(true)}><FileDown size={14} /> PDF</Button>
+        {tab !== 'summary' && <Button size="sm" onClick={() => setExporting(true)}><FileDown size={14} /> PDF</Button>}
         {!trip.dates && <Badge color="amber">Set this trip’s dates to price per-night and per-day items</Badge>}
       </div>
 
       {exporting && (
         <SectionExportDrawer
           data={{ trip: pt, vacation, resort, airports, friends: going, currency }}
-          initial={tab === 'compare' ? 'airports' : (tab as ExportSection)}
+          initial={tab === 'compare' || tab === 'summary' ? 'airports' : (tab as ExportSection)}
           onClose={() => setExporting(false)}
         />
       )}
@@ -139,6 +136,16 @@ export default function TripPage() {
       {tab === 'shops' && <RentalTab {...tabProps} />}
       {tab === 'expenses' && <ExpensesTab {...tabProps} />}
       {tab === 'compare' && <TripComparison trip={pt} vacation={vacation} friends={going} />}
+      {tab === 'summary' && (
+        <>
+          {vacation.selectedTripId && !chosen && (
+            <p className="mb-4 rounded-2xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+              {vacation.name}’s chosen resort is another one, so its plan is shown. <b>Choose this resort</b> above to plan with {resort?.name.split(' – ')[0] ?? 'it'} instead.
+            </p>
+          )}
+          <SummaryView vacation={vacation} />
+        </>
+      )}
 
       {editing && <OptionDrawer trip={pt} friends={going} kind={editing.kind} option={editing.option} isNew={editing.isNew} onClose={() => setEditing(null)} />}
     </div>

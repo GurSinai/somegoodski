@@ -24,6 +24,17 @@ function safeBreaks(host: HTMLElement): number[][] {
   return [...levels.filter(Boolean), rows];
 }
 
+interface LinkBox { url: string; x: number; y: number; w: number; h: number } // CSS px from the sheet's top left
+
+/** Web links on the sheet, so the PDF (an image of the page) can make them clickable. */
+function linkBoxes(host: HTMLElement): LinkBox[] {
+  const origin = host.getBoundingClientRect();
+  return [...host.querySelectorAll<HTMLAnchorElement>('a[href^="http"]')].map((a) => {
+    const r = a.getBoundingClientRect();
+    return { url: a.href, x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
+  });
+}
+
 const loadLibs = () => Promise.all([import('html2canvas'), import('jspdf')]);
 
 /**
@@ -66,6 +77,7 @@ export async function downloadPdf(pages: ReactElement[], filename: string): Prom
   const [{ default: html2canvas }, { jsPDF }] = await loadLibs();
   const host = document.createElement('div');
   host.style.cssText = `position:fixed;left:-20000px;top:0;width:${A4_WIDTH_PX}px;background:#fff;`;
+  host.className = 'pdf-render'; // html2canvas draws text a little low; styles can compensate under this class
   document.body.appendChild(host);
   const root = createRoot(host);
 
@@ -80,6 +92,16 @@ export async function downloadPdf(pages: ReactElement[], filename: string): Prom
       await document.fonts.ready;
       const canvas = await html2canvas(host, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
       const slicePx = Math.floor((canvas.width * pageH) / pageW);
+      const px = canvas.width / host.offsetWidth;
+      const links = linkBoxes(host);
+      /** Clickable areas over the links drawn in canvas rows [from, to), placed at (left, top) pt and `ptPerPx` scale. */
+      const addLinks = (from: number, to: number, left: number, top: number, ptPerPx: number) => {
+        for (const l of links) {
+          const y0 = l.y * px;
+          if (y0 < from || y0 + l.h * px > to) continue;
+          pdf.link(left + l.x * px * ptPerPx, top + (y0 - from) * ptPerPx, l.w * px * ptPerPx, l.h * px * ptPerPx, { url: l.url });
+        }
+      };
       // slightly too tall for one page: shrink it to fit rather than spilling a few lines over
       if (canvas.height <= slicePx * 1.25) {
         if (!first) pdf.addPage();
@@ -87,10 +109,10 @@ export async function downloadPdf(pages: ReactElement[], filename: string): Prom
         const scale = Math.min(1, slicePx / canvas.height);
         const w = pageW * scale;
         pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (pageW - w) / 2, 0, w, (canvas.height * w) / canvas.width);
+        addLinks(0, canvas.height, (pageW - w) / 2, 0, w / canvas.width);
         continue;
       }
       // break between rows and blocks, never through them; continuation pages get a top margin
-      const px = canvas.width / host.offsetWidth;
       const breaks = safeBreaks(host).map((level) => level.map((b) => Math.round(b * px)));
       const marginPx = Math.round((MARGIN_PT * canvas.width) / pageW);
       let y = 0;
@@ -120,6 +142,7 @@ export async function downloadPdf(pages: ReactElement[], filename: string): Prom
         const fit = Math.min(1, (slicePx - top) / slice.height);
         const w = pageW * fit;
         pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', (pageW - w) / 2, (top * pageW) / canvas.width, w, (slice.height * w) / canvas.width);
+        addLinks(y, end, (pageW - w) / 2, (top * pageW) / canvas.width, w / canvas.width);
         y = end;
       }
     }

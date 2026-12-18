@@ -13,9 +13,11 @@ export function useReportData(vacation: Vacation, plan: { trip: Trip; combo: Com
   const resorts = useStore((s) => s.resorts);
   const airports = useStore((s) => s.airports);
   const currency = useStore((s) => s.settings.currency);
+  const year = useStore((s) => s.winters.find((w) => w.id === vacation?.winterId)?.year);
   if (!plan) return null;
   return {
     vacation,
+    year: year ?? Number((plan.trip.dates?.end ?? vacation.createdAt).slice(0, 4)),
     dates: plan.trip.dates,
     resort: resorts.find((r) => r.id === plan.trip.resortId),
     airport: airports.find((a) => a.iata === plan.combo.airport),

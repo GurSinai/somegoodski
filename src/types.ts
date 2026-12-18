@@ -102,6 +102,7 @@ export interface Vacation {
   selectedTripId: string | null;
   luggage: LuggageItem[]; // anyone without an item travels with a backpack only
   guests: VacationGuest[]; // people a collaborator added (also listed in attendeeIds)
+  plannerNote?: string; // the planner's summary, printed near the top of the PDFs
   createdAt: string;
 }
 
