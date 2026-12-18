@@ -4,17 +4,24 @@ import { createRoot } from 'react-dom/client';
 
 const A4_WIDTH_PX = 794; // A4 at 96 dpi
 const MARGIN_PT = 28; // top margin on pages a tall sheet continues onto
+const SQUEEZE = 1.2; // content up to 20% taller than a page is shrunk onto it rather than split
 
 /**
- * Where a page may end, in CSS px from the sheet's top: below any table row or element
- * marked data-pdf-row, and above any element marked data-pdf-block (kept whole when it fits).
+ * Where a page may end, in CSS px from the sheet's top, best first: above an element marked
+ * data-pdf-block (outermost blocks first, so a whole list or box moves to the next page),
+ * then below a table row or data-pdf-row when a block is taller than a page.
  */
-function safeBreaks(host: HTMLElement): number[] {
+function safeBreaks(host: HTMLElement): number[][] {
   const top = host.getBoundingClientRect().top;
-  const out: number[] = [];
-  host.querySelectorAll('tr, [data-pdf-row]').forEach((el) => out.push(el.getBoundingClientRect().bottom - top));
-  host.querySelectorAll('[data-pdf-block]').forEach((el) => out.push(el.getBoundingClientRect().top - top));
-  return out;
+  const levels: number[][] = [];
+  host.querySelectorAll<HTMLElement>('[data-pdf-block]').forEach((el) => {
+    let depth = 0;
+    for (let p = el.parentElement; p && p !== host; p = p.parentElement) if (p.hasAttribute('data-pdf-block')) depth++;
+    (levels[depth] ??= []).push(el.getBoundingClientRect().top - top);
+  });
+  const rows: number[] = [];
+  host.querySelectorAll('tr, [data-pdf-row]').forEach((el) => rows.push(el.getBoundingClientRect().bottom - top));
+  return [...levels.filter(Boolean), rows];
 }
 
 const loadLibs = () => Promise.all([import('html2canvas'), import('jspdf')]);
@@ -84,7 +91,7 @@ export async function downloadPdf(pages: ReactElement[], filename: string): Prom
       }
       // break between rows and blocks, never through them; continuation pages get a top margin
       const px = canvas.width / host.offsetWidth;
-      const breaks = safeBreaks(host).map((b) => Math.round(b * px));
+      const breaks = safeBreaks(host).map((level) => level.map((b) => Math.round(b * px)));
       const marginPx = Math.round((MARGIN_PT * canvas.width) / pageW);
       let y = 0;
       while (y < canvas.height - slicePx * 0.03) {
@@ -92,10 +99,17 @@ export async function downloadPdf(pages: ReactElement[], filename: string): Prom
         const room = slicePx - top - (y === 0 ? 0 : marginPx / 2);
         let end = y + room;
         // a short leftover (a row or two and the footer) is squeezed onto this page instead
-        if (canvas.height - y <= room * 1.15) end = canvas.height;
+        if (canvas.height - y <= room * SQUEEZE) end = canvas.height;
         else if (end < canvas.height) {
-          const fit = breaks.filter((b) => b > y + room * 0.4 && b <= end);
-          if (fit.length) end = Math.max(...fit);
+          // the best kind of break that leaves the page at least 15% full. Rather than split a
+          // block a little taller than the page, or leave the page half empty, shrink it slightly.
+          for (const level of breaks) {
+            const inRoom = level.filter((b) => b > y + room * 0.15 && b <= y + room);
+            const squeezed = level.filter((b) => b > y + room && b <= y + room * SQUEEZE);
+            const best = inRoom.length ? Math.max(...inRoom) : 0;
+            if (squeezed.length && (!best || best - y < room * 0.5)) { end = Math.max(...squeezed); break; }
+            if (best) { end = best; break; }
+          }
         } else end = canvas.height;
         const slice = document.createElement('canvas');
         slice.width = canvas.width;

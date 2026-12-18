@@ -126,11 +126,11 @@ export function GroupReport({ data }: { data: ReportData }) {
           <Kpi label="Average per person" value={mr(combo.perPerson)} />
           <Kpi label="Group total" value={mr(total)} />
         </div>
-        <section>
+        <section data-pdf-block>
           <SectionTitle>The plan</SectionTitle>
           <PlanGrid items={planItems(data, null)} />
         </section>
-        <section>
+        <section data-pdf-block>
           <SectionTitle>Per rider</SectionTitle>
           <table className="w-full text-[13px]">
             <thead>
@@ -215,7 +215,7 @@ export function FriendReport({ data, friendId }: { data: ReportData; friendId: s
           )}
         </div>
 
-        <section>
+        <section data-pdf-block>
           <SectionTitle>Your breakdown</SectionTitle>
           <div className="mb-4 flex h-3 overflow-hidden rounded-full">
             {shown.map(([label, v, color]) => <div key={label} style={{ width: `${(((v.min + v.max) / 2) / barTotal) * 100}%`, background: color }} />)}
@@ -237,7 +237,7 @@ export function FriendReport({ data, friendId }: { data: ReportData; friendId: s
           {c.total.max !== c.total.min && <p className="mt-2 text-xs text-slate-400">Ranges are estimates (e.g. food); the final amount will land in between.</p>}
         </section>
 
-        <section>
+        <section data-pdf-block>
           <SectionTitle>Trip details</SectionTitle>
           <PlanGrid items={planItems(data, c)} cols={3} />
         </section>

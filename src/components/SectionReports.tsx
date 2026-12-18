@@ -72,8 +72,8 @@ interface Row { key: string; title: ReactNode; detail?: string; price: string; s
 /** A price list: what it is on the left, the price large on the right, cheapest highlighted. */
 function PriceList({ rows, label, best = true }: { rows: Row[]; label?: ReactNode; best?: boolean }) {
   return (
-    <div>
-      {label && <div data-pdf-block className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-sky-600">{label}</div>}
+    <div data-pdf-block>
+      {label && <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-sky-600">{label}</div>}
       {!rows.length && <div data-pdf-row className="py-1.5 text-[12px] text-slate-400">None yet</div>}
       {rows.map((r, i) => {
         const top = best && i === 0 && rows.length > 1;
@@ -164,6 +164,7 @@ function AirportsSection({ data }: { data: SectionData }) {
 
   return (
     <>
+      <div data-pdf-block className="space-y-1.5">
       <table className="w-full text-[12px]">
         <thead>
           <tr className="border-b border-slate-200 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">
@@ -186,7 +187,8 @@ function AirportsSection({ data }: { data: SectionData }) {
           })}
         </tbody>
       </table>
-      <div className="-mt-3 text-[10px] text-slate-400">Cheapest flights (backpack only) and transfer through each airport.</div>
+      <div className="text-[10px] text-slate-400">Cheapest flights (backpack only) and transfer through each airport.</div>
+      </div>
       {ranked.map((r) => (
         <div key={r.ra.iata} data-pdf-block className="space-y-3 rounded-2xl border border-slate-200 p-4">
           <div className="text-[15px] font-extrabold">{r.ra.iata} <span className="text-[12px] font-semibold text-slate-400">{data.airports.find((a) => a.iata === r.ra.iata)?.city} · {drive(r.ra.driveTimeMin)} drive</span></div>
