@@ -1,6 +1,7 @@
 import { ArrowRight, Check, ClipboardList, FileText, MapPin, Plane, Plus, Search, Sparkles, Star, Trophy, Users, X } from 'lucide-react';
 import Showcase from '../components/showcase/Showcase';
 import ShowcaseSetup from '../components/showcase/ShowcaseSetup';
+import { primeAudio } from '../lib/epicMusic';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
@@ -298,7 +299,9 @@ function ExportPanel({ winter, vacation, trips, friends }: { winter: Winter; vac
   const base = fileSafe(`${vacation.name}-${data?.resort?.name ?? ''}`);
   const [show, setShow] = useState<'setup' | 'live' | null>(null);
   const start = () => {
-    document.documentElement.requestFullscreen?.().catch(() => {}); // must start from the click itself
+    // both must start from the click itself
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    primeAudio();
     setShow('live');
   };
 

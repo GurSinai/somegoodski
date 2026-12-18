@@ -1,5 +1,6 @@
-import { Clapperboard, Film, ImagePlus, Link2, Play, Trash2, Upload, Youtube } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Clapperboard, Film, ImagePlus, Link2, Music, Play, Square, Trash2, Upload, Youtube } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { EpicScore, primeAudio } from '../../lib/epicMusic';
 import { airlineCode, airlineLogo } from '../../lib/airlines';
 import { deleteFile, localKey, putFile } from '../../lib/localFiles';
 import { trailMapUrl } from '../../lib/trailMaps';
@@ -8,7 +9,7 @@ import { useStore } from '../../store/useStore';
 import type { ShowcaseSettings, Vacation } from '../../types';
 import type { ReportData } from '../Reports';
 import { Button, Drawer, Segmented } from '../ui';
-import { Img, MapWithPin, showcaseOf, videoKey, youtubeId } from './Showcase';
+import { Img, MapWithPin, musicKey, showcaseOf, videoKey, youtubeId } from './Showcase';
 
 /** Saves an uploaded image on this device; returns its "local:<id>" reference. */
 async function storeImage(file: File): Promise<string> {
@@ -61,6 +62,19 @@ export default function ShowcaseSetup({ vacation, data: d, onClose, onStart }: {
   const hotel = d.costs.find((c) => c.stay)?.stay ?? d.combo.hotel;
   const airlines = [...new Set(d.costs.flatMap((c) => [c.outbound?.airline, c.ret?.airline]).filter((a): a is string => Boolean(a?.trim())))];
   const photos = s.hotelPhotos ?? [];
+  const music = s.music ?? 'epic';
+  const [preview, setPreview] = useState<EpicScore | null>(null);
+  const stopPreview = () => setPreview((p) => { p?.stop(0.6); return null; });
+  const playPreview = () => {
+    const score = new EpicScore(primeAudio());
+    score.start();
+    score.hit();
+    score.setIntensity(2);
+    window.setTimeout(() => score.setIntensity(3), 4000);
+    window.setTimeout(() => setPreview((p) => { if (p === score) { score.stop(1); return null; } return p; }), 12000);
+    setPreview(score);
+  };
+  useEffect(() => () => { preview?.stop(0.3); }, [preview]);
 
   return (
     <Drawer
@@ -69,11 +83,11 @@ export default function ShowcaseSetup({ vacation, data: d, onClose, onStart }: {
       title="Showcase setup"
       footer={<>
         <Button onClick={onClose}>Close</Button>
-        <Button variant="primary" onClick={onStart}><Play size={15} /> Start the showcase</Button>
+        <Button variant="primary" onClick={() => { stopPreview(); onStart(); }}><Play size={15} /> Start the showcase</Button>
       </>}
     >
       <p className="-mt-2 text-sm text-slate-500">
-        A full-screen reveal of the plan for the big night: the resort, flights, the hotel, the prices and everyone’s total. Use ← → or the space bar to move between slides.
+        A full-screen reveal of the plan for the big night: the resort, flights, the hotel, the prices and everyone’s total. It plays on its own, with music.
       </p>
 
       <Section icon={Film} title="Background video" hint="Plays behind every slide. Uploaded videos stay on this device.">
@@ -102,7 +116,34 @@ export default function ShowcaseSetup({ vacation, data: d, onClose, onStart }: {
         )}
       </Section>
 
-      <Section icon={Clapperboard} title="Where we sleep" hint={map ? `Tap the map to pin ${hotel?.name || 'the hotel'}. You can move it during the show too.` : 'This resort has no trail map saved. Upload one to pin the hotel on it.'}>
+      <Section icon={Music} title="Music" hint="The epic score is made live in the browser: booming drums, a hit on every new slide and a drum roll for the totals.">
+        <Segmented value={music} onChange={(m) => { stopPreview(); set({ music: m }); }}
+          options={[{ value: 'epic', label: 'Epic score' }, { value: 'file', label: 'Music file' }, { value: 'video', label: 'Video’s sound' }, { value: 'none', label: 'Silent' }]} />
+        {music === 'epic' && (
+          <div className="mt-3">
+            <Button size="sm" onClick={preview ? stopPreview : playPreview}>{preview ? <><Square size={13} /> Stop</> : <><Play size={13} /> Preview</>}</Button>
+          </div>
+        )}
+        {music === 'file' && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <UploadButton label={s.musicName ? 'Replace track' : 'Choose a track'} accept="audio/*" onFiles={async ([f]) => {
+              if (!f) return;
+              setBusy(true);
+              try { await putFile(musicKey(vacation.id), f); set({ musicName: f.name }); } finally { setBusy(false); }
+            }} />
+            <span className="text-xs text-slate-500">{busy ? 'Saving…' : s.musicName ? <>🎵 {s.musicName}</> : 'No track yet: the epic score plays instead.'}</span>
+          </div>
+        )}
+        {music === 'video' && <p className="mt-2 text-xs text-slate-500">Plays the background video with its sound (our ski videos have none).</p>}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <span className="text-sm font-semibold text-slate-700">Each slide stays</span>
+          <Segmented value={String(s.slideSeconds ?? 12)} onChange={(v) => set({ slideSeconds: Number(v) })}
+            options={[{ value: '8', label: '8 s' }, { value: '12', label: '12 s' }, { value: '16', label: '16 s' }, { value: '22', label: '22 s' }]} />
+        </div>
+        <p className="mt-1 text-xs text-slate-400">The show moves on by itself. Space pauses; ← → skip.</p>
+      </Section>
+
+      <Section icon={Clapperboard} title="Where we sleep" hint={map ? `Tap the map to pin ${hotel?.name || 'the hotel'}.` : 'This resort has no trail map saved. Upload one to pin the hotel on it.'}>
         {map && (
           <div className="overflow-hidden rounded-xl border border-slate-100">
             <MapWithPin src={map} pin={s.hotelPin} label={hotel?.name} editing onPin={(hotelPin) => set({ hotelPin })} className="w-full" imgClassName="w-full" />

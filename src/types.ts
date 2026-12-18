@@ -115,6 +115,9 @@ export interface ShowcaseSettings {
   video: 'home' | 'file' | 'youtube'; // the site's own videos, an uploaded file, or a YouTube video
   youtube?: string; // link or id
   videoName?: string; // the uploaded file's name
+  music?: 'epic' | 'file' | 'video' | 'none'; // the built-in score (default), an uploaded track, the video's own sound, or silence
+  musicName?: string; // the uploaded track's name
+  slideSeconds?: number; // how long each slide stays before the show moves on (default 12)
   mapImage?: string; // instead of the resort's trail map
   hotelPin?: { x: number; y: number }; // where we sleep: % across and down the map
   hotelPhotos?: string[];

@@ -1,15 +1,15 @@
-import { ChevronLeft, ChevronRight, MapPin, Move, Volume2, VolumeX, X } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, MapPin, Pause, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { airlineLogo } from '../../lib/airlines';
 import { coversBoth, transferCost, type FriendCost } from '../../lib/combinations';
 import { flightWhen, formatRange, nightsOf, skiDaysOf } from '../../lib/dates';
 import { HOME_MEDIA } from '../../lib/homeMedia';
 import { liftLabel, stayLabel, transferLabel, transferRoute } from '../../lib/labels';
-import { useImageSrc, useLocalFile } from '../../lib/localFiles';
+import { EpicScore, primeAudio } from '../../lib/epicMusic';
+import { getFile, useImageSrc, useLocalFile } from '../../lib/localFiles';
 import { trailMapUrl } from '../../lib/trailMaps';
 import { cx, money, moneyRange } from '../../lib/util';
-import { useStore } from '../../store/useStore';
 import type { FlightOption, Range, ShowcaseSettings, TransferOption, Vacation } from '../../types';
 import { lessonTitle } from '../LessonEditor';
 import type { ReportData } from '../Reports';
@@ -25,11 +25,12 @@ export function youtubeId(link: string | undefined): string | null {
 }
 
 export const videoKey = (vacationId: string) => `video:${vacationId}`;
+export const musicKey = (vacationId: string) => `music:${vacationId}`;
 export const showcaseOf = (v: Vacation): ShowcaseSettings => v.showcase ?? { video: 'home' };
 
 /* ───────────────────────── Background ───────────────────────── */
 
-function Background({ vacation, muted, ytRef }: { vacation: Vacation; muted: boolean; ytRef: React.RefObject<HTMLIFrameElement> }) {
+function Background({ vacation, sound }: { vacation: Vacation; sound: boolean }) {
   const s = showcaseOf(vacation);
   const file = useLocalFile(s.video === 'file' ? videoKey(vacation.id) : null);
   const yt = s.video === 'youtube' ? youtubeId(s.youtube) : null;
@@ -42,14 +43,13 @@ function Background({ vacation, muted, ytRef }: { vacation: Vacation; muted: boo
       {yt ? (
         // a 16:9 frame scaled to cover the screen, like object-cover
         <iframe
-          ref={ytRef}
           title="Background video"
-          src={`https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&mute=1&loop=1&playlist=${yt}&controls=0&modestbranding=1&playsinline=1&rel=0&enablejsapi=1&iv_load_policy=3`}
+          src={`https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&mute=${sound ? 0 : 1}&loop=1&playlist=${yt}&controls=0&modestbranding=1&playsinline=1&rel=0&enablejsapi=1&iv_load_policy=3`}
           allow="autoplay; encrypted-media"
           className="pointer-events-none absolute left-1/2 top-1/2 h-[56.25vw] min-h-full w-[177.78vh] min-w-full -translate-x-1/2 -translate-y-1/2 border-0"
         />
       ) : src ? (
-        <video key={src} src={src} autoPlay muted={muted} playsInline loop={Boolean(file) || homeVideos.length < 2}
+        <video key={src} src={src} autoPlay muted={!sound} playsInline loop={Boolean(file) || homeVideos.length < 2}
           onEnded={() => setHomeIdx((i) => (i + 1) % homeVideos.length)} className="h-full w-full object-cover" />
       ) : (
         <div className="h-full w-full bg-gradient-to-br from-sky-900 via-indigo-950 to-slate-950" />
@@ -157,7 +157,7 @@ export function MapWithPin({ src, pin, label, editing, onPin, className, imgClas
   );
 }
 
-function Resort({ d, s, editing, onPin }: { d: ReportData; s: ShowcaseSettings; editing: boolean; onPin: (p: { x: number; y: number }) => void }) {
+function Resort({ d, s }: { d: ReportData; s: ShowcaseSettings }) {
   const map = s.mapImage ?? trailMapUrl(d.resort?.indexSlug);
   const hotel = d.costs.find((c) => c.stay)?.stay ?? d.combo.hotel;
   const info = d.resort?.info;
@@ -172,7 +172,7 @@ function Resort({ d, s, editing, onPin }: { d: ReportData; s: ShowcaseSettings; 
       <Title kicker="The resort">{resortName(d)}</Title>
       {map ? (
         <div className={cx('sc-rise overflow-hidden p-2', glass)} style={delay(1)}>
-          <MapWithPin src={map} pin={s.hotelPin} label={hotel?.name} editing={editing} onPin={onPin} imgClassName="max-h-[58vh] max-w-full rounded-2xl" />
+          <MapWithPin src={map} pin={s.hotelPin} label={hotel?.name} imgClassName="max-h-[58vh] max-w-full rounded-2xl" />
         </div>
       ) : (
         <div className={cx('sc-rise px-10 py-16 text-center text-white/80', glass)}>No map for this resort yet. Add one in the Showcase setup.</div>
@@ -432,33 +432,106 @@ function Finale({ d }: { d: ReportData }) {
 
 /* ───────────────────────── The show ───────────────────────── */
 
+type Cue = 'intro' | 'resort' | 'travel' | 'hotel' | 'extras' | 'totals' | 'finale';
+
+/** What the score does as each slide arrives. */
+function cue(score: EpicScore, key: Cue) {
+  if (key === 'finale') return score.finale();
+  if (key === 'totals') { score.setIntensity(3); return score.drumroll(2.9); }
+  score.setIntensity(key === 'hotel' ? 1 : key === 'intro' ? 1 : 2);
+  score.hit();
+}
+
 export default function Showcase({ vacation, data: d, onClose }: { vacation: Vacation; data: ReportData; onClose: () => void }) {
-  const updateVacation = useStore((s) => s.updateVacation);
   const s = showcaseOf(vacation);
+  const music = s.music ?? 'epic';
   const [i, setI] = useState(0);
-  const [muted, setMuted] = useState(true);
-  const [pinning, setPinning] = useState(false);
-  const ytRef = useRef<HTMLIFrameElement>(null);
+  const [paused, setPaused] = useState(false);
+  const [idle, setIdle] = useState(false);
   const hasHotel = Boolean(d.combo.hotel || d.costs.some((c) => c.stay));
   const hasExtras = d.costs.some((c) => c.pass || c.rental || c.lessons || c.expenses.max);
 
   const slides = useMemo(() => [
-    { key: 'intro', label: 'Ski', el: <Intro d={d} /> },
-    { key: 'resort', label: 'Resort', el: null },
-    { key: 'travel', label: 'Flights', el: <Travel d={d} s={s} /> },
-    ...(hasHotel ? [{ key: 'hotel', label: 'Hotel', el: <Hotel d={d} s={s} /> }] : []),
-    ...(hasExtras ? [{ key: 'extras', label: 'Extras', el: <Extras d={d} /> }] : []),
-    { key: 'totals', label: 'Totals', el: <Totals d={d} /> },
-    { key: 'finale', label: '🎉', el: <Finale d={d} /> },
+    { key: 'intro' as Cue, el: <Intro d={d} /> },
+    { key: 'resort' as Cue, el: <Resort d={d} s={s} /> },
+    { key: 'travel' as Cue, el: <Travel d={d} s={s} /> },
+    ...(hasHotel ? [{ key: 'hotel' as Cue, el: <Hotel d={d} s={s} /> }] : []),
+    ...(hasExtras ? [{ key: 'extras' as Cue, el: <Extras d={d} /> }] : []),
+    { key: 'totals' as Cue, el: <Totals d={d} /> },
+    { key: 'finale' as Cue, el: <Finale d={d} /> },
   ], [d, s, hasHotel, hasExtras]);
   const slide = slides[Math.min(i, slides.length - 1)];
-  const go = (to: number) => { setPinning(false); setI(Math.max(0, Math.min(slides.length - 1, to))); };
+  const last = i >= slides.length - 1;
+  const go = (to: number) => setI(Math.max(0, Math.min(slides.length - 1, to)));
+
+  // how long each slide stays: the totals get time to count up, the hotel time for its photos
+  const base = s.slideSeconds ?? 12;
+  const seconds = slide.key === 'totals' ? base + 6
+    : slide.key === 'hotel' ? Math.max(base, Math.min(24, (s.hotelPhotos?.length ?? 0) * 4.5))
+    : base;
+
+  /* ── sound ── */
+  const scoreRef = useRef<EpicScore | null>(null);
+  const [epic, setEpic] = useState(music === 'epic' || (music === 'file' && !s.musicName));
+  const track = useLocalFile(music === 'file' && !epic ? musicKey(vacation.id) : null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    // an uploaded track that isn't on this device: play the score instead
+    if (music === 'file' && s.musicName) getFile(musicKey(vacation.id)).then((b) => !b && setEpic(true)).catch(() => setEpic(true));
+  }, [music, s.musicName, vacation.id]);
+  useEffect(() => {
+    if (!epic) return;
+    const score = new EpicScore(primeAudio());
+    score.start();
+    scoreRef.current = score;
+    cue(score, slide.key);
+    return () => { score.stop(1.2); scoreRef.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [epic]);
+  const firstCue = useRef(true);
+  useEffect(() => {
+    if (firstCue.current) { firstCue.current = false; return; } // the score's start already cued the first slide
+    if (scoreRef.current) cue(scoreRef.current, slide.key);
+  }, [slide.key]);
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a || !track) return;
+    a.volume = 0;
+    a.play().catch(() => {});
+    const fade = window.setInterval(() => { a.volume = Math.min(0.9, a.volume + 0.05); if (a.volume >= 0.9) window.clearInterval(fade); }, 80);
+    return () => window.clearInterval(fade);
+  }, [track]);
+
+  /* ── the show moves on by itself ── */
+  useEffect(() => {
+    if (paused || last) return;
+    const riser = window.setTimeout(() => scoreRef.current?.riser(2), (seconds - 2) * 1000);
+    const next = window.setTimeout(() => setI((x) => Math.min(slides.length - 1, x + 1)), seconds * 1000);
+    return () => { window.clearTimeout(riser); window.clearTimeout(next); };
+  }, [i, paused, last, seconds, slides.length]);
+
+  // the controls and cursor fade away while nobody moves the mouse
+  useEffect(() => {
+    let t = window.setTimeout(() => setIdle(true), 2500);
+    const wake = () => { setIdle(false); window.clearTimeout(t); t = window.setTimeout(() => setIdle(true), 2500); };
+    window.addEventListener('mousemove', wake);
+    window.addEventListener('touchstart', wake);
+    return () => { window.clearTimeout(t); window.removeEventListener('mousemove', wake); window.removeEventListener('touchstart', wake); };
+  }, []);
+
+  const close = () => {
+    const a = audioRef.current;
+    if (a) a.pause();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    onClose();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(i + 1); }
+      if (e.key === ' ') { e.preventDefault(); setPaused((p) => !p); }
+      else if (['ArrowRight', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); go(i + 1); }
       else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(i - 1); }
-      else if (e.key === 'Escape' && !document.fullscreenElement) onClose();
+      else if (e.key === 'Escape') close();
     };
     window.addEventListener('keydown', onKey);
     const overflow = document.body.style.overflow;
@@ -466,51 +539,39 @@ export default function Showcase({ vacation, data: d, onClose }: { vacation: Vac
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; };
   });
 
-  const toggleSound = () => {
-    const next = !muted;
-    setMuted(next);
-    const yt = ytRef.current?.contentWindow;
-    if (yt) {
-      yt.postMessage(JSON.stringify({ event: 'command', func: next ? 'mute' : 'unMute', args: [] }), '*');
-      if (!next) yt.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [80] }), '*');
-    }
-  };
-  const close = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); onClose(); };
-  const setPin = (hotelPin: { x: number; y: number }) => updateVacation(vacation.id, { showcase: { ...showcaseOf(vacation), hotelPin } });
-
   // on the page body: a styled parent (blur, transform) would trap a fixed layer inside itself
   return createPortal(
-    <div className="fixed inset-0 z-[300] overflow-hidden bg-slate-950 text-white">
-      <Background vacation={vacation} muted={muted} ytRef={ytRef} />
+    <div className={cx('fixed inset-0 z-[300] overflow-hidden bg-slate-950 text-white', idle && 'cursor-none')}>
+      <Background vacation={vacation} sound={music === 'video'} />
+      {track && <audio ref={audioRef} src={track} loop />}
       <Snowfall count={70} className="pointer-events-none absolute inset-0 h-full w-full opacity-70" />
       {slide.key === 'finale' && <Confetti />}
 
       <div key={slide.key} className="absolute inset-0 flex items-center justify-center overflow-y-auto px-5 pb-24 pt-16 md:px-12">
-        {slide.key === 'resort' ? <Resort d={d} s={s} editing={pinning} onPin={(p) => { setPin(p); setPinning(false); }} /> : slide.el}
+        {slide.el}
       </div>
 
-      {/* Controls */}
-      <div className="absolute right-4 top-4 flex items-center gap-2">
-        {slide.key === 'resort' && (
-          <button onClick={() => setPinning((p) => !p)} className={cx('flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold backdrop-blur transition', pinning ? 'bg-rose-500 text-white' : 'bg-white/15 text-white hover:bg-white/25')}>
-            <Move size={15} /> {pinning ? 'Tap the map where we sleep' : 'Move the pin'}
-          </button>
-        )}
-        <button onClick={toggleSound} title={muted ? 'Sound on' : 'Sound off'} className="rounded-full bg-white/15 p-2.5 backdrop-blur hover:bg-white/25">
-          {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+      <button onClick={close} title="Close (Esc)" className="absolute right-4 top-4 rounded-full bg-white/15 p-2.5 backdrop-blur hover:bg-white/25"><X size={18} /></button>
+
+      {paused && (
+        <button onClick={() => setPaused(false)} className="sc-pop absolute left-1/2 top-5 flex -translate-x-1/2 items-center gap-2 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold backdrop-blur">
+          <Pause size={14} /> Paused · press space to go on
         </button>
-        <button onClick={close} title="Close (Esc)" className="rounded-full bg-white/15 p-2.5 backdrop-blur hover:bg-white/25"><X size={18} /></button>
-      </div>
-      <div className="absolute inset-x-0 bottom-5 flex items-center justify-center gap-3">
+      )}
+
+      <div className={cx('absolute inset-x-0 bottom-5 flex items-center justify-center gap-3 transition-opacity duration-700', idle && !paused && 'pointer-events-none opacity-0')}>
         <button onClick={() => go(i - 1)} disabled={i === 0} className="rounded-full bg-white/15 p-3 backdrop-blur transition hover:bg-white/25 disabled:opacity-30"><ChevronLeft size={22} /></button>
         <div className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 backdrop-blur">
           {slides.map((x, k) => (
-            <Fragment key={x.key}>
-              <button onClick={() => go(k)} title={x.label} className={cx('h-2.5 rounded-full transition-all', k === i ? 'w-8 bg-white' : 'w-2.5 bg-white/40 hover:bg-white/70')} />
-            </Fragment>
+            <button key={x.key} onClick={() => go(k)} className={cx('relative h-2.5 overflow-hidden rounded-full transition-all', k === i ? 'w-10 bg-white/30' : k < i ? 'w-2.5 bg-white' : 'w-2.5 bg-white/40 hover:bg-white/70')}>
+              {k === i && (
+                <span key={`${i}-${paused}`} className="absolute inset-y-0 left-0 bg-white"
+                  style={last ? { width: '100%' } : { animation: `sc-fill ${seconds}s linear both`, animationPlayState: paused ? 'paused' : 'running' }} />
+              )}
+            </button>
           ))}
         </div>
-        <button onClick={() => go(i + 1)} disabled={i === slides.length - 1} className="rounded-full bg-white p-3 text-slate-900 shadow-lg transition hover:scale-105 disabled:opacity-30"><ChevronRight size={22} /></button>
+        <button onClick={() => go(i + 1)} disabled={last} className="rounded-full bg-white p-3 text-slate-900 shadow-lg transition hover:scale-105 disabled:opacity-30"><ChevronRight size={22} /></button>
       </div>
     </div>,
     document.body,

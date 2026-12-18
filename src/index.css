@@ -84,3 +84,7 @@
   to { transform: scale(1.14) translate(-2%, -1.5%); }
 }
 .sc-kenburns { animation: sc-kenburns 9s ease-out both; }
+@keyframes sc-fill {
+  from { width: 0; }
+  to { width: 100%; }
+}
