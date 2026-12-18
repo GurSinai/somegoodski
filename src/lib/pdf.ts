@@ -3,6 +3,19 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 
 const A4_WIDTH_PX = 794; // A4 at 96 dpi
+const MARGIN_PT = 28; // top margin on pages a tall sheet continues onto
+
+/**
+ * Where a page may end, in CSS px from the sheet's top: below any table row or element
+ * marked data-pdf-row, and above any element marked data-pdf-block (kept whole when it fits).
+ */
+function safeBreaks(host: HTMLElement): number[] {
+  const top = host.getBoundingClientRect().top;
+  const out: number[] = [];
+  host.querySelectorAll('tr, [data-pdf-row]').forEach((el) => out.push(el.getBoundingClientRect().bottom - top));
+  host.querySelectorAll('[data-pdf-block]').forEach((el) => out.push(el.getBoundingClientRect().top - top));
+  return out;
+}
 
 const loadLibs = () => Promise.all([import('html2canvas'), import('jspdf')]);
 
@@ -69,15 +82,31 @@ export async function downloadPdf(pages: ReactElement[], filename: string): Prom
         pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (pageW - w) / 2, 0, w, (canvas.height * w) / canvas.width);
         continue;
       }
-      // a few px of rounding overflow shouldn't produce an empty extra page
-      for (let y = 0; y < canvas.height - slicePx * 0.03; y += slicePx) {
+      // break between rows and blocks, never through them; continuation pages get a top margin
+      const px = canvas.width / host.offsetWidth;
+      const breaks = safeBreaks(host).map((b) => Math.round(b * px));
+      const marginPx = Math.round((MARGIN_PT * canvas.width) / pageW);
+      let y = 0;
+      while (y < canvas.height - slicePx * 0.03) {
+        const top = y === 0 ? 0 : marginPx;
+        const room = slicePx - top - (y === 0 ? 0 : marginPx / 2);
+        let end = y + room;
+        // a short leftover (a row or two and the footer) is squeezed onto this page instead
+        if (canvas.height - y <= room * 1.15) end = canvas.height;
+        else if (end < canvas.height) {
+          const fit = breaks.filter((b) => b > y + room * 0.4 && b <= end);
+          if (fit.length) end = Math.max(...fit);
+        } else end = canvas.height;
         const slice = document.createElement('canvas');
         slice.width = canvas.width;
-        slice.height = Math.min(slicePx, canvas.height - y);
+        slice.height = end - y;
         slice.getContext('2d')!.drawImage(canvas, 0, y, canvas.width, slice.height, 0, 0, canvas.width, slice.height);
         if (!first) pdf.addPage();
         first = false;
-        pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, pageW, (slice.height * pageW) / canvas.width);
+        const fit = Math.min(1, (slicePx - top) / slice.height);
+        const w = pageW * fit;
+        pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', (pageW - w) / 2, (top * pageW) / canvas.width, w, (slice.height * w) / canvas.width);
+        y = end;
       }
     }
     return { url: saveBlob(pdf.output('blob'), filename), filename };

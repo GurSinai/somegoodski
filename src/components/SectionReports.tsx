@@ -3,10 +3,10 @@ import { gasPerVehicle, hotelPerPerson, lessonRiders, lessonShare, passPrice, sh
 import { flightWhen, formatRange, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
-import type { Airport, FlightOption, Leg, PricedTrip, Resort, TransferOption, Vacation, WinterFriend } from '../types';
+import type { Airport, FlightOption, Leg, PricedTrip, Resort, ResortAirport, TransferOption, Vacation, WinterFriend } from '../types';
 import { lessonTitle } from './LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport } from './PdfExport';
-import { SectionTitle, Sheet } from './Reports';
+import { Sheet } from './Reports';
 import { Button, Drawer } from './ui';
 
 /** Sections of a trip that can be exported on their own; `airports` combines flights and transfers. */
@@ -31,25 +31,28 @@ export interface SectionData {
   currency: string;
 }
 
-const host = (link: string) => {
-  try { return link ? new URL(link).hostname.replace(/^www\./, '') : ''; } catch { return ''; }
-};
+const people = (d: SectionData) => Math.max(1, d.trip.attendeeIds.length);
 const byPrice = <T,>(list: T[], price: (x: T) => number) => [...list].sort((a, b) => price(a) - price(b));
 const route = (f: FlightOption) => (f.direction === 'outbound' ? `${f.homeCity || '?'} → ${f.airport}` : `${f.airport} → ${f.homeCity || '?'}`);
+const drive = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}` : `${min} min`);
+const dot = (...parts: (string | false | null | undefined | 0)[]) => parts.filter(Boolean).join(' · ');
 
 /** One section on its own A4 sheet(s). */
 export function SectionReport({ data, section }: { data: SectionData; section: ExportSection }) {
   const title = EXPORT_SECTIONS.find((s) => s.value === section)!.label;
+  const n = data.trip.attendeeIds.length;
   return (
     <Sheet>
-      <div className="bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 px-12 pb-8 pt-8 text-white">
-        <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/80">❄ {data.vacation.name} · price comparison</div>
-        <div className="mt-2 text-3xl font-extrabold leading-tight tracking-tight">{title}</div>
-        <div className="mt-1.5 text-sm text-white/90">
-          {data.resort ? `${data.resort.name}, ${data.resort.country}` : ''} · {formatRange(data.trip.dates)} · {nightsOf(data.trip.dates)} nights · {data.trip.attendeeIds.length === 1 ? '1 rider' : `${data.trip.attendeeIds.length} riders`}
+      <div className="border-b border-slate-200 px-12 pb-4 pt-9">
+        <div className="text-[11px] text-slate-500">
+          {dot(data.resort?.name.split(' – ')[0], formatRange(data.trip.dates), `${nightsOf(data.trip.dates)} nights`, `${n} ${n === 1 ? 'rider' : 'riders'}`)}
+        </div>
+        <div className="mt-0.5 flex items-baseline justify-between">
+          <div className="text-2xl font-extrabold tracking-tight">{title}</div>
+          <div className="text-[11px] text-slate-400">{section === 'expenses' || section === 'shops' ? 'Prices' : 'Prices per person'} in {data.currency}</div>
         </div>
       </div>
-      <div className="space-y-7 px-12 pt-7">
+      <div className="space-y-6 px-12 pt-5">
         {section === 'airports' && <AirportsSection data={data} />}
         {section === 'flights' && <FlightsSection data={data} />}
         {section === 'transfers' && <TransfersSection data={data} />}
@@ -57,52 +60,68 @@ export function SectionReport({ data, section }: { data: SectionData; section: E
         {section === 'skiPasses' && <PassesSection data={data} />}
         {section === 'shops' && <ShopsSection data={data} />}
         {section === 'expenses' && <ExpensesSection data={data} />}
-        <p className="text-[10px] text-slate-400">Prices in {data.currency}, converted from what was entered. Cheapest options are marked ★.</p>
       </div>
     </Sheet>
   );
 }
 
-const people = (d: SectionData) => Math.max(1, d.trip.attendeeIds.length);
+/* ───────── building blocks ───────── */
 
-/* ───────── tables ───────── */
+interface Row { key: string; title: ReactNode; detail?: string; price: string; sub?: string }
 
-function Table({ head, rows, right = [] }: { head: string[]; rows: ReactNode[][]; right?: number[] }) {
-  if (!rows.length) return <p className="rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-400">Nothing entered yet.</p>;
+/** A price list: what it is on the left, the price large on the right, cheapest highlighted. */
+function PriceList({ rows, label, best = true }: { rows: Row[]; label?: ReactNode; best?: boolean }) {
   return (
-    <table className="w-full text-[12px]">
-      <thead>
-        <tr className="border-b border-slate-200 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">
-          {head.map((h, i) => <th key={h} className={`py-1.5 pr-2 ${right.includes(i) ? 'text-right' : ''}`}>{h}</th>)}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={i} className="border-b border-slate-100 align-top">
-            {r.map((c, j) => <td key={j} className={`py-2 pr-2 ${right.includes(j) ? 'text-right' : ''}`}>{c}</td>)}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div>
+      {label && <div data-pdf-block className="mb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-sky-600">{label}</div>}
+      {!rows.length && <div data-pdf-row className="py-1.5 text-[12px] text-slate-400">None yet</div>}
+      {rows.map((r, i) => {
+        const top = best && i === 0 && rows.length > 1;
+        return (
+          <div key={r.key} data-pdf-row className={cx('flex items-center justify-between gap-4 border-b border-slate-100 px-2 py-2', top && 'rounded-lg border-transparent bg-emerald-50')}>
+            <div className="min-w-0">
+              <div className="text-[13px] font-bold text-slate-800">{r.title}</div>
+              {r.detail && <div className="text-[11px] text-slate-500">{r.detail}</div>}
+            </div>
+            <div className="shrink-0 text-right">
+              <div className={cx('text-[15px] font-extrabold', top ? 'text-emerald-700' : 'text-slate-900')}>{r.price}</div>
+              {(top || r.sub) && <div className="text-[10px] text-slate-400">{dot(top && 'cheapest', r.sub)}</div>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
-const Best = ({ on, children }: { on: boolean; children: ReactNode }) =>
-  <span className={on ? 'font-extrabold text-emerald-700' : 'font-semibold'}>{on && '★ '}{children}</span>;
-const Sub = ({ children }: { children: ReactNode }) => (children ? <div className="text-[10px] text-slate-400">{children}</div> : null);
+const airportLabel = (d: SectionData, ra: ResortAirport) =>
+  <>{ra.iata} <span className="font-semibold normal-case tracking-normal text-slate-400">{d.airports.find((a) => a.iata === ra.iata)?.city} · {drive(ra.driveTimeMin)} drive</span></>;
 
-/* ───────── flights ───────── */
+/* ───────── flights & transfers ───────── */
 
-function flightRows(list: FlightOption[], m: (n: number) => string) {
-  const sorted = byPrice(list, (f) => f.pricePerPerson);
-  return sorted.map((f, i) => [
-    <><div className="font-semibold">{f.airline || 'Flight'}</div><Sub>{host(f.link)}</Sub></>,
-    <span className="font-semibold">{route(f)}</span>,
-    flightWhen(f) || '–',
-    <Best on={i === 0 && sorted.length > 1}>{m(f.pricePerPerson)}</Best>,
-    f.trolleyPrice ? `+${m(f.trolleyPrice)}` : '–',
-    f.checkedPrice ? `+${m(f.checkedPrice)}` : '–',
-  ]);
+function flightRows(list: FlightOption[], m: (n: number) => string): Row[] {
+  return byPrice(list, (f) => f.pricePerPerson).map((f) => ({
+    key: f.id,
+    title: route(f),
+    detail: dot(f.airline, flightWhen(f)),
+    price: m(f.pricePerPerson),
+    sub: dot(f.trolleyPrice > 0 && `trolley +${m(f.trolleyPrice)}`, f.checkedPrice > 0 && `checked +${m(f.checkedPrice)}`),
+  }));
+}
+
+function transferRows(list: TransferOption[], d: SectionData, m: (n: number) => string): Row[] {
+  const n = people(d);
+  return byPrice(list, (t) => transferCost(t, n, 2)).map((t) => ({
+    key: t.id,
+    title: transferLabel(t.type),
+    detail: t.provider || undefined,
+    price: m(transferCost(t, n, 2)),
+    sub: dot(
+      t.pricing === 'per-vehicle' && `${m(t.price)}/vehicle × ${vehiclesNeeded(t, n)}`,
+      gasPerVehicle(t) > 0 && 'incl. gas',
+      t.oneWay && 'both ways',
+    ),
+  }));
 }
 
 function FlightsSection({ data }: { data: SectionData }) {
@@ -110,51 +129,18 @@ function FlightsSection({ data }: { data: SectionData }) {
   return (
     <>
       {(['outbound', 'return'] as Leg[]).map((leg) => (
-        <section key={leg}>
-          <SectionTitle>{leg === 'outbound' ? '🛫 Departures' : '🛬 Returns'}</SectionTitle>
-          <Table head={['Airline', 'Route', 'When', 'Backpack', 'Trolley', 'Checked']} right={[3, 4, 5]}
-            rows={flightRows(data.trip.flights.filter((f) => f.direction === leg), m)} />
-        </section>
+        <PriceList key={leg} label={leg === 'outbound' ? '🛫 Departures' : '🛬 Returns'} rows={flightRows(data.trip.flights.filter((f) => f.direction === leg), m)} />
       ))}
-      <p className="text-[10px] text-slate-400">Prices are per person, one way. Trolley and checked bags are added per bag.</p>
     </>
   );
 }
-
-/* ───────── transfers ───────── */
-
-function transferRows(list: TransferOption[], d: SectionData, m: (n: number) => string) {
-  const n = people(d);
-  const sorted = byPrice(list, (t) => transferCost(t, n, 2));
-  return sorted.map((t, i) => [
-    <><div className="font-semibold">{transferLabel(t.type)}</div><Sub>{[t.provider, host(t.link)].filter(Boolean).join(' · ')}</Sub></>,
-    <>{m(t.price)} {t.pricing === 'per-vehicle' ? 'per vehicle' : 'per person'}<Sub>{t.oneWay ? 'one way' : 'round trip'}{gasPerVehicle(t) ? ` · + ${m(gasPerVehicle(t))} gas per car` : ''}</Sub></>,
-    t.pricing === 'per-vehicle' || t.type === 'rental-car' ? `${vehiclesNeeded(t, n)} × ${t.vehicleCapacity} seats` : '–',
-    <Best on={i === 0 && sorted.length > 1}>{m(transferCost(t, n, 2))}</Best>,
-  ]);
-}
-
-const TRANSFER_HEAD = ['Transfer', 'Price as quoted', 'Vehicles', 'Per person, both ways'];
 
 function TransfersSection({ data }: { data: SectionData }) {
   const m = (n: number) => money(n, data.currency);
   const list = (data.resort?.airports ?? []).filter((ra) => data.trip.transfers.some((t) => t.airport === ra.iata));
-  if (!list.length) return <Table head={TRANSFER_HEAD} rows={[]} />;
-  return (
-    <>
-      {list.map((ra) => (
-        <section key={ra.iata}>
-          <SectionTitle>{ra.iata} · {data.airports.find((a) => a.iata === ra.iata)?.city} · {ra.distanceKm} km, {drive(ra.driveTimeMin)} to the resort</SectionTitle>
-          <Table head={TRANSFER_HEAD} right={[3]} rows={transferRows(data.trip.transfers.filter((t) => t.airport === ra.iata), data, m)} />
-        </section>
-      ))}
-    </>
-  );
+  if (!list.length) return <PriceList rows={[]} />;
+  return <>{list.map((ra) => <PriceList key={ra.iata} label={airportLabel(data, ra)} rows={transferRows(data.trip.transfers.filter((t) => t.airport === ra.iata), data, m)} />)}</>;
 }
-
-const drive = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, '0') : ''}` : `${min} min`);
-
-/* ───────── airports: flights + transfers ───────── */
 
 function AirportsSection({ data }: { data: SectionData }) {
   const m = (n: number) => money(n, data.currency);
@@ -173,41 +159,41 @@ function AirportsSection({ data }: { data: SectionData }) {
       return { ra, outs, rets, trs, out, ret, tr, total, complete: !!(out && ret && tr) };
     })
     .filter((r) => r.outs.length || r.rets.length || r.trs.length);
-  const best = byPrice(rows.filter((r) => r.complete), (r) => r.total)[0];
+  const ranked = byPrice(rows, (r) => (r.complete ? r.total : Infinity));
+  const missing = <span className="font-semibold text-amber-600">—</span>;
 
   return (
     <>
-      <section>
-        <SectionTitle>Cheapest way through each airport · per person</SectionTitle>
-        <Table
-          head={['Airport', 'Drive', 'Cheapest there', 'Cheapest back', 'Cheapest transfer', 'Total']}
-          right={[2, 3, 4, 5]}
-          rows={byPrice(rows, (r) => (r.complete ? r.total : Infinity)).map((r) => [
-            <><div className="font-semibold">{r.ra.iata}</div><Sub>{data.airports.find((a) => a.iata === r.ra.iata)?.city}</Sub></>,
-            drive(r.ra.driveTimeMin),
-            r.out ? m(r.out.pricePerPerson) : <span className="text-amber-600">none</span>,
-            r.ret ? m(r.ret.pricePerPerson) : <span className="text-amber-600">none</span>,
-            r.tr ? <>{m(transferCost(r.tr, n, 2))}<Sub>{transferLabel(r.tr.type)}</Sub></> : <span className="text-amber-600">none</span>,
-            r.complete ? <Best on={r === best && rows.length > 1}>{m(r.total)}</Best> : <span className="text-slate-400">incomplete</span>,
-          ])}
-        />
-        <p className="mt-2 text-[10px] text-slate-400">Flights with a backpack only. Landing at one airport and flying home from another is compared in the Trip comparison.</p>
-      </section>
-      {rows.map((r) => (
-        <section key={r.ra.iata} className="rounded-2xl border border-slate-100 p-4">
-          <div className="mb-3 flex items-baseline justify-between">
-            <div className="text-base font-extrabold">{r.ra.iata} <span className="font-semibold text-slate-500">{data.airports.find((a) => a.iata === r.ra.iata)?.name}</span></div>
-            <div className="text-xs text-slate-500">{r.ra.distanceKm} km · {drive(r.ra.driveTimeMin)} to the resort</div>
-          </div>
-          <div className="space-y-4">
-            <div><div className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-sky-600">🛫 Landing here</div>
-              <Table head={['Airline', 'Route', 'When', 'Backpack', 'Trolley', 'Checked']} right={[3, 4, 5]} rows={flightRows(r.outs, m)} /></div>
-            <div><div className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-sky-600">🛬 Flying home from here</div>
-              <Table head={['Airline', 'Route', 'When', 'Backpack', 'Trolley', 'Checked']} right={[3, 4, 5]} rows={flightRows(r.rets, m)} /></div>
-            <div><div className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-sky-600">🚐 Transfers to the resort</div>
-              <Table head={TRANSFER_HEAD} right={[3]} rows={transferRows(r.trs, data, m)} /></div>
-          </div>
-        </section>
+      <table className="w-full text-[12px]">
+        <thead>
+          <tr className="border-b border-slate-200 text-left text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">
+            <th className="py-1.5">Airport</th><th className="py-1.5 text-right">There</th><th className="py-1.5 text-right">Back</th>
+            <th className="py-1.5 text-right">Transfer</th><th className="py-1.5 text-right">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ranked.map((r, i) => {
+            const top = i === 0 && r.complete && ranked.length > 1;
+            return (
+              <tr key={r.ra.iata} className={cx('border-b border-slate-100', top && 'bg-emerald-50')}>
+                <td className="py-2 pl-1"><span className="text-[13px] font-bold">{r.ra.iata}</span> <span className="text-[11px] text-slate-500">{data.airports.find((a) => a.iata === r.ra.iata)?.city} · {drive(r.ra.driveTimeMin)}</span></td>
+                <td className="py-2 text-right">{r.out ? m(r.out.pricePerPerson) : missing}</td>
+                <td className="py-2 text-right">{r.ret ? m(r.ret.pricePerPerson) : missing}</td>
+                <td className="py-2 text-right">{r.tr ? m(transferCost(r.tr, n, 2)) : missing}</td>
+                <td className={cx('py-2 pr-1 text-right text-[15px] font-extrabold', top && 'text-emerald-700')}>{r.complete ? m(r.total) : <span className="text-[11px] font-semibold text-slate-400">incomplete</span>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="-mt-3 text-[10px] text-slate-400">Cheapest flights (backpack only) and transfer through each airport.</div>
+      {ranked.map((r) => (
+        <div key={r.ra.iata} data-pdf-block className="space-y-3 rounded-2xl border border-slate-200 p-4">
+          <div className="text-[15px] font-extrabold">{r.ra.iata} <span className="text-[12px] font-semibold text-slate-400">{data.airports.find((a) => a.iata === r.ra.iata)?.city} · {drive(r.ra.driveTimeMin)} drive</span></div>
+          <PriceList label="🛫 There" rows={flightRows(r.outs, m)} />
+          <PriceList label="🛬 Back" rows={flightRows(r.rets, m)} />
+          <PriceList label="🚐 Transfer" rows={transferRows(r.trs, data, m)} />
+        </div>
       ))}
     </>
   );
@@ -219,35 +205,27 @@ function HotelsSection({ data }: { data: SectionData }) {
   const m = (n: number) => money(n, data.currency);
   const n = people(data);
   const nights = nightsOf(data.trip.dates);
-  const sorted = byPrice(data.trip.hotels, (h) => hotelPerPerson(h, n, nights));
   return (
-    <section>
-      <Table head={['Stay', 'Type', 'To the lift', 'Price as quoted', 'Per person']} right={[4]}
-        rows={sorted.map((h, i) => [
-          <><div className="font-semibold">{h.name || 'Hotel'}</div><Sub>{host(h.link)}</Sub></>,
-          <>{stayLabel(h.type)}{h.rating ? ` ${'★'.repeat(h.rating)}` : ''}</>,
-          liftLabel(h) || '–',
-          <>{m(h.price)} {h.per === 'night' ? 'a night' : 'for the stay'}<Sub>{h.pricing === 'per-room' ? `per room of ${h.roomCapacity}` : 'per person'}</Sub></>,
-          <Best on={i === 0 && sorted.length > 1}>{m(hotelPerPerson(h, n, nights))}</Best>,
-        ])} />
-      <p className="mt-2 text-[10px] text-slate-400">Per person for {nights} nights, {n} riders.</p>
-    </section>
+    <PriceList rows={byPrice(data.trip.hotels, (h) => hotelPerPerson(h, n, nights)).map((h) => ({
+      key: h.id,
+      title: h.name || 'Hotel',
+      detail: dot(`${stayLabel(h.type)}${h.rating ? ` ${'★'.repeat(h.rating)}` : ''}`, liftLabel(h)),
+      price: m(hotelPerPerson(h, n, nights)),
+      sub: `${m(h.price)}/${h.per === 'night' ? 'night' : 'stay'}${h.pricing === 'per-room' ? ` per room of ${h.roomCapacity}` : ''}`,
+    }))} />
   );
 }
 
 function PassesSection({ data }: { data: SectionData }) {
   const m = (n: number) => money(n, data.currency);
   const days = skiDaysOf(data.trip.dates);
-  const sorted = byPrice(data.trip.skiPasses, (p) => passPrice(p, days));
   return (
-    <section>
-      <Table head={['Pass', 'Price as quoted', `For ${days} ski days`]} right={[2]}
-        rows={sorted.map((p, i) => [
-          <><div className="font-semibold">{p.name}</div><Sub>{p.notes}</Sub></>,
-          `${m(p.price)} ${p.basis === 'per-day' ? 'a day' : 'for the stay'}`,
-          <Best on={i === 0 && sorted.length > 1}>{m(passPrice(p, days))}</Best>,
-        ])} />
-    </section>
+    <PriceList rows={byPrice(data.trip.skiPasses, (p) => passPrice(p, days)).map((p) => ({
+      key: p.id,
+      title: p.name,
+      price: m(passPrice(p, days)),
+      sub: p.basis === 'per-day' ? `${m(p.price)}/day × ${days}` : 'whole stay',
+    }))} />
   );
 }
 
@@ -255,31 +233,31 @@ function ShopsSection({ data }: { data: SectionData }) {
   const m = (n: number) => money(n, data.currency);
   const days = skiDaysOf(data.trip.dates);
   const renting = data.friends.filter((f) => f.gear.equipment || f.gear.pieces.length);
-  const quotes = data.trip.shops.map((s) => ({ s, q: renting.map((f) => ({ f, q: shopQuote(s, f, days) })) }));
-  const total = (x: (typeof quotes)[number]) => x.q.reduce((sum, r) => sum + r.q.rental, 0);
-  const sorted = byPrice(quotes, total);
+  const quotes = data.trip.shops.map((s) => {
+    const q = renting.map((f) => shopQuote(s, f, days));
+    return { s, total: q.reduce((sum, x) => sum + x.rental, 0), missing: [...new Set(q.flatMap((x) => x.missing))] };
+  });
   const lessons = data.trip.shops.flatMap((s) => s.lessons.map((l) => ({ s, l })));
   return (
     <>
-      <section>
-        <SectionTitle>Rental for everyone renting ({renting.length})</SectionTitle>
-        <Table head={['Store', 'Prices', 'Not offered', 'Group total']} right={[3]}
-          rows={sorted.map((x, i) => [
-            <><div className="font-semibold">{x.s.name}</div><Sub>{host(x.s.link)}</Sub></>,
-            <span className="text-[11px]">{Object.entries(x.s.prices).map(([k, v]) => `${gearLabel(k as never)} ${m(v ?? 0)}`).join(' · ')}<Sub>{x.s.basis === 'per-day' ? 'a day' : 'for the stay'}</Sub></span>,
-            [...new Set(x.q.flatMap((r) => r.q.missing))].map((k) => gearLabel(k)).join(', ') || '–',
-            <Best on={i === 0 && sorted.length > 1}>{m(total(x))}</Best>,
-          ])} />
-      </section>
+      <PriceList label={`🎿 Rental · ${renting.length} renting`} rows={byPrice(quotes, (x) => x.total).map((x) => ({
+        key: x.s.id,
+        title: x.s.name,
+        detail: x.missing.length ? `No ${x.missing.map((k) => gearLabel(k).toLowerCase()).join(', ')}` : undefined,
+        price: m(x.total),
+        sub: 'group total',
+      }))} />
       {lessons.length > 0 && (
-        <section>
-          <SectionTitle>Lessons</SectionTitle>
-          <Table head={['Lesson', 'Store', 'Riders', 'Per rider']} right={[3]}
-            rows={lessons.map(({ s, l }) => {
-              const riders = lessonRiders(l, data.trip.attendeeIds);
-              return [lessonTitle(l), s.name, riders.map((id) => data.friends.find((f) => f.id === id)?.name).filter(Boolean).join(', ') || '–', m(lessonShare(l, riders.length || 1))];
-            })} />
-        </section>
+        <PriceList label="🎓 Lessons" best={false} rows={lessons.map(({ s, l }) => {
+          const riders = lessonRiders(l, data.trip.attendeeIds);
+          return {
+            key: `${s.id}-${l.id}`,
+            title: lessonTitle(l),
+            detail: dot(s.name, riders.map((id) => data.friends.find((f) => f.id === id)?.name).filter(Boolean).join(', ')),
+            price: m(lessonShare(l, riders.length || 1)),
+            sub: 'per rider',
+          };
+        })} />
       )}
     </>
   );
@@ -289,18 +267,16 @@ function ExpensesSection({ data }: { data: SectionData }) {
   const mr = (min: number, max: number) => moneyRange({ min, max }, data.currency);
   const days = vacationDaysOf(data.trip);
   return (
-    <section>
-      <Table head={['Expense', 'Split', 'Amount', 'For the trip']} right={[3]}
-        rows={data.trip.expenses.map((e) => {
-          const k = e.per === 'day' ? days : 1;
-          return [
-            <><div className="font-semibold">{e.name}</div><Sub>{e.notes}</Sub></>,
-            e.split === 'shared' ? 'Shared by the group' : 'Each person',
-            `${mr(e.amount.min, e.amount.max)} ${e.per === 'day' ? 'a day' : 'per trip'}`,
-            mr(e.amount.min * k, e.amount.max * k),
-          ];
-        })} />
-    </section>
+    <PriceList best={false} rows={data.trip.expenses.map((e) => {
+      const k = e.per === 'day' ? days : 1;
+      return {
+        key: e.id,
+        title: e.name,
+        detail: e.split === 'shared' ? 'Shared by the group' : 'Each person',
+        price: mr(e.amount.min * k, e.amount.max * k),
+        sub: e.per === 'day' ? `${mr(e.amount.min, e.amount.max)}/day` : undefined,
+      };
+    })} />
   );
 }
 
