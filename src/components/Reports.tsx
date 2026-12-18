@@ -4,12 +4,13 @@ import type { Combo, FriendCost } from '../lib/combinations';
 import { formatRange, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
 import { addRange, money, moneyRange, range } from '../lib/util';
-import type { Airport, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
+import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
 import { lessonDaysLabel, lessonTitle } from './LessonEditor';
 
 export interface ReportData {
   vacation: Vacation;
+  dates: DateRange | null; // the chosen trip's
   resort: Resort | undefined;
   airport: Airport | undefined;
   combo: Combo;
@@ -29,14 +30,14 @@ function Sheet({ children }: { children: ReactNode }) {
 }
 
 function Header({ data, title, subtitle }: { data: ReportData; title: string; subtitle: string }) {
-  const { vacation, resort } = data;
+  const { dates, resort } = data;
   return (
     <div className="relative overflow-hidden bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 px-12 pb-10 pt-9 text-white">
       <div className="relative">
         <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/80">❄ {subtitle}</div>
         <div className="mt-2 text-4xl font-extrabold leading-tight tracking-tight">{title}</div>
         <div className="mt-2 text-base text-white/90">
-          {resort ? `${resort.name}, ${resort.country}` : ''} · {formatRange(vacation.dates)} · {nightsOf(vacation.dates)} nights
+          {resort ? `${resort.name}, ${resort.country}` : ''} · {formatRange(dates)} · {nightsOf(dates)} nights
         </div>
       </div>
     </div>
@@ -99,7 +100,7 @@ function planItems(data: ReportData, c: FriendCost | null): PlanItem[] {
       price: m(combo.parts.hotel),
     },
   ];
-  if (c?.pass) items.push({ label: 'Ski pass', color: COST_COLORS.liftPass, title: c.pass.name, lines: [c.pass.basis === 'per-day' ? `${skiDaysOf(data.vacation.dates)} ski days` : 'Whole stay'], price: m(c.skiPass) });
+  if (c?.pass) items.push({ label: 'Ski pass', color: COST_COLORS.liftPass, title: c.pass.name, lines: [c.pass.basis === 'per-day' ? `${skiDaysOf(data.dates)} ski days` : 'Whole stay'], price: m(c.skiPass) });
   if (c?.quote && c.rental > 0) {
     const f = data.friends.find((x) => x.id === c.friendId)!;
     items.push({ label: 'Rental', color: COST_COLORS.extras, title: c.quote.shop.name, lines: [[f.gear.equipment && (f.sport === 'snowboard' ? 'snowboard' : 'skis'), ...f.gear.pieces.map((p) => gearLabel(p).toLowerCase())].filter(Boolean).join(', ')], price: m(c.rental) });
@@ -201,7 +202,7 @@ export function FriendReport({ data, friendId }: { data: ReportData; friendId: s
           <div>
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-600">Your total</div>
             <div className="mt-2 text-5xl font-extrabold leading-none tracking-tight">{mr(c.total)}</div>
-            <div className="mt-3 text-sm text-slate-500">{nightsOf(vacation.dates)} nights · {skiDaysOf(vacation.dates)} ski days</div>
+            <div className="mt-3 text-sm text-slate-500">{nightsOf(data.dates)} nights · {skiDaysOf(data.dates)} ski days</div>
           </div>
           {c.budget > 0 && (
             <div className="text-right">

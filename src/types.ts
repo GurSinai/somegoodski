@@ -23,6 +23,9 @@ export interface GearNeeds {
   pieces: GearPiece[];
 }
 
+/** Choices you still need to ask a rider about. Until then the current choice is the guess used for prices. */
+export type AskTopic = 'sport' | 'skill' | 'equipment' | 'pieces' | 'lessons';
+
 /** A friend's profile, shared across winters. */
 export interface Friend {
   id: string;
@@ -32,6 +35,7 @@ export interface Friend {
   sport: Sport;
   gear: GearNeeds;
   lessons: Lessons;
+  ask?: AskTopic[]; // marked “?”: need to ask
   defaultBudget: number; // pre-fills the budget when the friend joins a new winter
   defaultBudgetCurrency: Currency;
   notes: string;
@@ -83,7 +87,10 @@ export interface VacationGuest {
   addedByName: string;
 }
 
-/** A concrete getaway within a winter: dates + people, comparing candidate resorts (trips). */
+/**
+ * A concrete getaway within a winter: people, comparing candidate trips. Each trip is a resort on
+ * its own dates; `dates` are the ones the vacation was planned around, the default for new trips.
+ */
 export interface Vacation {
   id: string;
   winterId: string;
@@ -260,6 +267,7 @@ export interface Trip {
   vacationId: string;
   resortId: string;
   name: string;
+  dates: DateRange | null; // prices change with the dates, so every trip has its own
   flights: FlightOption[];
   transfers: TransferOption[];
   hotels: HotelOption[];
@@ -283,10 +291,10 @@ export type WinterFriend = Friend & { availability: ISODate[]; budget: number };
 export type VacationPerson = WinterFriend & { guest?: { addedBy: string; addedByName: string } };
 
 /**
- * A trip with its vacation's dates, attendees and luggage resolved and every price
+ * A trip with its vacation's attendees and luggage resolved and every price
  * converted to the display currency, ready for pricing.
  */
-export type PricedTrip = Trip & { dates: DateRange | null; attendeeIds: string[]; luggage: LuggageItem[] };
+export type PricedTrip = Trip & { attendeeIds: string[]; luggage: LuggageItem[] };
 
 /** Units of each currency per 1 EUR. */
 export interface FxRates {
@@ -303,7 +311,7 @@ export interface Settings {
 }
 
 export interface AppData {
-  version: 8;
+  version: 9;
   settings: Settings;
   friends: Friend[];
   winters: Winter[];

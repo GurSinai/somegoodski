@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { GEAR_PIECES, GEAR_TIERS, SKILLS, SPORTS } from '../lib/labels';
 import { FRIEND_COLORS, cx } from '../lib/util';
 import { newFriend, useStore } from '../store/useStore';
-import type { Currency, Friend, GearNeeds, Winter } from '../types';
+import type { AskTopic, Currency, Friend, GearNeeds, Winter } from '../types';
 import CurrencyPicker from './CurrencyPicker';
 import { Button, Drawer, Field, NumberInput, Segmented, Toggle } from './ui';
 
@@ -40,8 +40,13 @@ export default function FriendDrawer({ friend, winter, open, onClose, guestOf }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, friend]);
 
-  const set = (patch: Partial<Friend>) => setDraft((d) => ({ ...d, ...patch }));
-  const setLessons = (patch: Partial<Friend['lessons']>) => setDraft((d) => ({ ...d, lessons: { ...d.lessons, ...patch } }));
+  // choosing an answer clears that topic's "?"
+  const answered = (d: Friend, topic: AskTopic) => d.ask?.filter((t) => t !== topic);
+  const set = (patch: Partial<Friend>, topic?: AskTopic) => setDraft((d) => ({ ...d, ...patch, ...(topic ? { ask: answered(d, topic) } : {}) }));
+  const setLessons = (patch: Partial<Friend['lessons']>) => setDraft((d) => ({ ...d, lessons: { ...d.lessons, ...patch }, ask: answered(d, 'lessons') }));
+  const asked = (topic: AskTopic) => Boolean(draft.ask?.includes(topic));
+  const toggleAsk = (topic: AskTopic) => setDraft((d) => ({ ...d, ask: d.ask?.includes(topic) ? answered(d, topic) : [...(d.ask ?? []), topic] }));
+  const ask = (topic: AskTopic) => <AskChip on={asked(topic)} onClick={() => toggleAsk(topic)} />;
 
   const save = () => {
     if (!draft.name.trim()) return;
@@ -119,19 +124,29 @@ export default function FriendDrawer({ friend, winter, open, onClose, guestOf }:
         </div>
       </div>
 
+      <p className="-mb-2 text-xs text-slate-400">Not sure about something? Mark it <b className="text-amber-600">?</b> and it’s listed as a question to ask. Until then, the choice you leave picked is the guess used for prices.</p>
+
       <div>
-        <span className="label">Rides</span>
-        <Segmented value={draft.sport} onChange={(v) => set({ sport: v })} options={SPORTS.map((s) => ({ value: s.value, label: `${s.emoji} ${s.label}` }))} />
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="label mb-0">Rides</span>
+          {ask('sport')}
+        </div>
+        <div className={cx(asked('sport') && 'opacity-50')}>
+          <Segmented value={draft.sport} onChange={(v) => set({ sport: v }, 'sport')} options={SPORTS.map((s) => ({ value: s.value, label: `${s.emoji} ${s.label}` }))} />
+        </div>
       </div>
 
       <div>
-        <span className="label">Skill level</span>
-        <div className="grid grid-cols-5 gap-1.5">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="label mb-0">Skill level</span>
+          {ask('skill')}
+        </div>
+        <div className={cx('grid grid-cols-5 gap-1.5', asked('skill') && 'opacity-50')}>
           {SKILLS.map((s) => (
             <button
               key={s.value}
               type="button"
-              onClick={() => set({ skillLevel: s.value })}
+              onClick={() => set({ skillLevel: s.value }, 'skill')}
               className={cx(
                 'flex flex-col items-center gap-1.5 rounded-2xl border px-1 py-2.5 text-xs font-semibold transition',
                 draft.skillLevel === s.value ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-slate-100 text-slate-500 hover:border-slate-200',
@@ -153,10 +168,15 @@ export default function FriendDrawer({ friend, winter, open, onClose, guestOf }:
         <span className="mt-1 block text-xs text-slate-400">Everything: flights, transfer, hotel, pass, lessons, rental. Leave empty for no limit.</span>
       </div>
 
-      <GearPicker gear={draft.gear} onChange={(gear) => set({ gear })} />
+      <GearPicker gear={draft.gear} onChange={(gear, topic) => set({ gear }, topic)} ask={ask} asked={asked} />
 
       <div className="rounded-2xl bg-slate-50/80 p-4">
-        <Toggle checked={draft.lessons.wanted} onChange={(wanted) => setLessons({ wanted })} label="Wants lessons" />
+        <div className="flex items-center justify-between gap-3">
+          <div className={cx(asked('lessons') && 'opacity-50')}>
+            <Toggle checked={draft.lessons.wanted} onChange={(wanted) => setLessons({ wanted })} label="Wants lessons" />
+          </div>
+          {ask('lessons')}
+        </div>
         {draft.lessons.wanted && (
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <Segmented
@@ -180,29 +200,46 @@ export default function FriendDrawer({ friend, winter, open, onClose, guestOf }:
   );
 }
 
+/** The "?" toggle next to a choice: need to ask the rider. */
+function AskChip({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={on ? 'Marked: need to ask. Tap to unmark' : 'Not sure? Mark it to ask'}
+      className={cx('flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-xs font-bold transition',
+        on ? 'border-amber-400 bg-amber-100 text-amber-800' : 'border-slate-200 bg-white text-slate-400 hover:border-amber-300 hover:text-amber-600')}>
+      ?{on && <span className="font-semibold">Ask</span>}
+    </button>
+  );
+}
+
 /** What a rider rents: a ski / snowboard level (or their own) plus individual pieces. */
-function GearPicker({ gear, onChange }: { gear: GearNeeds; onChange: (g: GearNeeds) => void }) {
+function GearPicker({ gear, onChange, ask, asked }: { gear: GearNeeds; onChange: (g: GearNeeds, topic: AskTopic) => void; ask: (t: AskTopic) => ReactNode; asked: (t: AskTopic) => boolean }) {
   const chip = (active: boolean) =>
     cx('rounded-full border px-3 py-1 text-xs font-semibold transition', active ? 'border-sky-400 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300');
   const togglePiece = (p: GearNeeds['pieces'][number]) =>
-    onChange({ ...gear, pieces: gear.pieces.includes(p) ? gear.pieces.filter((x) => x !== p) : [...gear.pieces, p] });
+    onChange({ ...gear, pieces: gear.pieces.includes(p) ? gear.pieces.filter((x) => x !== p) : [...gear.pieces, p] }, 'pieces');
 
   return (
     <div className="space-y-3 rounded-2xl bg-slate-50/80 p-4">
       <span className="label mb-0">Rental gear</span>
       <div>
-        <div className="mb-1.5 text-xs font-semibold text-slate-600">Ski / Snowboard</div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-xs font-semibold text-slate-600">Ski / Snowboard</span>
+          {ask('equipment')}
+        </div>
+        <div className={cx('flex flex-wrap gap-1.5', asked('equipment') && 'opacity-50')}>
           {[{ value: null, label: 'Own', hint: 'brings their own' }, ...GEAR_TIERS].map((t) => (
-            <button key={t.value ?? 'own'} type="button" title={t.hint} onClick={() => onChange({ ...gear, equipment: t.value })} className={chip(gear.equipment === t.value)}>
+            <button key={t.value ?? 'own'} type="button" title={t.hint} onClick={() => onChange({ ...gear, equipment: t.value }, 'equipment')} className={chip(gear.equipment === t.value)}>
               {t.label}
             </button>
           ))}
         </div>
       </div>
       <div>
-        <div className="mb-1.5 text-xs font-semibold text-slate-600">Pieces</div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-xs font-semibold text-slate-600">Pieces</span>
+          {ask('pieces')}
+        </div>
+        <div className={cx('flex flex-wrap gap-1.5', asked('pieces') && 'opacity-50')}>
           {GEAR_PIECES.map((p) => (
             <button key={p.value} type="button" onClick={() => togglePiece(p.value)} className={chip(gear.pieces.includes(p.value))}>
               {p.emoji} {p.label}

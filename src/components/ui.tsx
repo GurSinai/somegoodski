@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../lib/util';
+import type { DateRange } from '../types';
 
 type Variant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
 
@@ -30,6 +31,24 @@ export function Button({
         className,
       )}
     />
+  );
+}
+
+/** Arrive / leave pickers with the night count. */
+export function DateRangeFields({ value, onChange, min, max, className }: { value: DateRange | null; onChange: (r: DateRange) => void; min?: string; max?: string; className?: string }) {
+  const nights = value ? Math.max(0, Math.round((Date.parse(value.end) - Date.parse(value.start)) / 86_400_000)) : 0;
+  return (
+    <div className={cx('flex flex-wrap items-end gap-3', className)}>
+      <Field label="Arrive">
+        <input type="date" className="input w-auto" value={value?.start ?? ''} min={min} max={max}
+          onChange={(e) => e.target.value && onChange({ start: e.target.value, end: value?.end && value.end > e.target.value ? value.end : e.target.value })} />
+      </Field>
+      <Field label="Leave">
+        <input type="date" className="input w-auto" value={value?.end ?? ''} min={value?.start ?? min} max={max} disabled={!value}
+          onChange={(e) => value && e.target.value && onChange({ ...value, end: e.target.value })} />
+      </Field>
+      <div className="pb-2.5 text-sm font-bold text-slate-600">{value ? `${nights} night${nights === 1 ? '' : 's'}` : ''}</div>
+    </div>
   );
 }
 

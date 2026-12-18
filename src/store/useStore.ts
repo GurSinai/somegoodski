@@ -40,7 +40,8 @@ interface Actions {
   setVacationBudget: (vacationId: string, personId: string, budget: number, budgetCurrency: Currency) => void;
   setVacationAvailability: (vacationId: string, personId: string, days: ISODate[], available: boolean) => void;
   // trips (candidate resorts)
-  createTrip: (vacationId: string, resortId: string) => string;
+  /** Dates default to the vacation's. */
+  createTrip: (vacationId: string, resortId: string, dates?: DateRange | null) => string;
   updateTrip: (id: string, patch: Partial<Trip>) => void;
   removeTrip: (id: string) => void;
   saveOption: <K extends OptionKind>(tripId: string, kind: K, option: OptionOf<K>) => void;
@@ -243,13 +244,15 @@ export const useStore = create<Store>()(
         }));
       },
 
-      createTrip: (vacationId, resortId) => {
+      createTrip: (vacationId, resortId, dates) => {
         const resort = get().resorts.find((r) => r.id === resortId);
+        const vacation = get().vacations.find((v) => v.id === vacationId);
         const trip: Trip = {
           id: uid(),
           vacationId,
           resortId,
           name: resort ? resort.name : 'New trip',
+          dates: dates !== undefined ? dates : vacation?.dates ?? null,
           flights: [],
           transfers: [],
           hotels: [],
@@ -356,10 +359,13 @@ export function vacationPeople(friends: Friend[], winter: Winter | undefined, va
   return [...mine, ...guests];
 }
 
-/** The trip with its vacation's details and all prices in the display currency. */
+/** The dates a vacation happens on: its chosen trip's, else the ones it was planned around. */
+export const vacationDates = (vacation: Vacation, trips: Trip[]): DateRange | null =>
+  trips.find((t) => t.id === vacation.selectedTripId && t.vacationId === vacation.id)?.dates ?? vacation.dates;
+
+/** The trip with its vacation's people and luggage, and all prices in the display currency. */
 export const pricedTrip = (trip: Trip, vacation: Vacation | undefined, cv: Converter): PricedTrip => ({
   ...convertTrip(trip, cv),
-  dates: vacation?.dates ?? null,
   attendeeIds: vacation?.attendeeIds ?? [],
   luggage: vacation?.luggage ?? [],
 });

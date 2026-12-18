@@ -6,14 +6,15 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
 import { FriendReport, GroupReport } from '../components/Reports';
-import { Avatar, Badge, Button, Drawer, Field, Mountains } from '../components/ui';
+import { Avatar, Badge, Button, DateRangeFields, Drawer, Mountains } from '../components/ui';
 import { freeForRange } from '../lib/availability';
 import { formatRange, nightsOf, skiDaysOf } from '../lib/dates';
-import { skill, sport, STATUSES } from '../lib/labels';
+import { askLabels, skill, sport, STATUSES } from '../lib/labels';
+import { AskList } from './People';
 import { fileSafe } from '../lib/pdf';
 import { cheapestCombo, selectedCombo, vacationPlan } from '../lib/plan';
 import { cx, money, moneyRange, uid } from '../lib/util';
-import { useActiveWinter, useConverter, useStore, useTripsOf, useVacation, useVacationPeople, useWinterFriends } from '../store/useStore';
+import { useActiveWinter, useConverter, useStore, useTripsOf, useVacation, useVacationPeople, useWinterFriends, vacationDates } from '../store/useStore';
 import FriendDrawer from '../components/FriendDrawer';
 import VacationTabs from '../components/VacationTabs';
 import type { LuggageItem, Trip, Vacation, VacationPerson, Winter, WinterFriend } from '../types';
@@ -61,7 +62,7 @@ export default function VacationPage() {
                 <button onClick={() => setEditingName(true)} className="text-white/50 opacity-0 transition hover:text-white group-hover:opacity-100"><Pencil size={20} /></button>
               </h1>
             )}
-            <div className="mt-2 text-white/90">{formatRange(vacation.dates)}{vacation.dates && ` · ${nightsOf(vacation.dates)} nights`} · {vacation.attendeeIds.length} riders</div>
+            <div className="mt-2 text-white/90">{formatRange(vacationDates(vacation, trips))}{vacationDates(vacation, trips) && ` · ${nightsOf(vacationDates(vacation, trips))} nights`} · {vacation.attendeeIds.length} riders</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ShareControl vacationId={vacation.id} />
@@ -122,10 +123,14 @@ function Resorts({ winter, vacation, trips }: { winter: Winter; vacation: Vacati
   const createTrip = useStore((s) => s.createTrip);
   const updateVacation = useStore((s) => s.updateVacation);
   const friends = useVacationPeople(vacation);
+  const people = friends;
+  const freeCount = (t: Trip) => (t.dates ? freeForRange(people, t.dates).length : people.length);
   const cv = useConverter();
   const navigate = useNavigate();
   const [picking, setPicking] = useState(false);
   const [q, setQ] = useState('');
+  const [dates, setDates] = useState(vacation.dates);
+  const open = () => { setDates(vacation.dates); setPicking(true); };
 
   const rows = trips.map((t) => {
     const sel = selectedCombo(t, vacation, friends, cv);
@@ -140,13 +145,13 @@ function Resorts({ winter, vacation, trips }: { winter: Winter; vacation: Vacati
       <div className="mb-4 flex items-end justify-between">
         <div>
           <h2 className="text-2xl font-extrabold">Where to?</h2>
-          <p className="text-sm text-slate-500">Add candidate resorts, price their options, then crown a winner.</p>
+          <p className="text-sm text-slate-500">Add candidate resorts, each on its own dates, price their options, then crown a winner.</p>
         </div>
-        <Button variant="primary" onClick={() => setPicking(true)}><Plus size={16} /> Add resort</Button>
+        <Button variant="primary" onClick={open}><Plus size={16} /> Add resort</Button>
       </div>
 
       {rows.length === 0 ? (
-        <button onClick={() => setPicking(true)} className="flex w-full flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-slate-200 bg-white/60 py-12 text-slate-400 transition hover:border-sky-300 hover:text-sky-600">
+        <button onClick={open} className="flex w-full flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-slate-200 bg-white/60 py-12 text-slate-400 transition hover:border-sky-300 hover:text-sky-600">
           <MapPin size={28} />
           <span className="font-semibold">Add the first resort</span>
         </button>
@@ -166,6 +171,8 @@ function Resorts({ winter, vacation, trips }: { winter: Winter; vacation: Vacati
                       {chosen && <Badge color="green"><Star size={11} /> Chosen</Badge>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
+                      <span className="font-semibold text-slate-700">{formatRange(trip.dates)}{trip.dates && ` · ${nightsOf(trip.dates)} nights`}</span>
+                      {trip.dates && people.length > 0 && <span className={freeCount(trip) < people.length ? 'text-rose-600' : 'text-emerald-600'}>{freeCount(trip)}/{people.length} free</span>}
                       <span>{resort?.country}</span>
                       <span>{trip.flights.length} flights · {trip.transfers.length} transfers · {trip.hotels.length} hotels</span>
                       {sel && <span className="font-semibold text-emerald-600">plan selected</span>}
@@ -196,6 +203,16 @@ function Resorts({ winter, vacation, trips }: { winter: Winter; vacation: Vacati
       )}
 
       <Drawer open={picking} onClose={() => setPicking(false)} title="Add a resort">
+        <div className="rounded-2xl bg-sky-50/70 p-3">
+          <div className="mb-1 text-sm font-bold text-slate-700">When?</div>
+          <p className="mb-2 text-xs text-slate-500">Prices change with the dates. To compare dates, add the same resort again with other dates.</p>
+          <DateRangeFields value={dates} min={winter.start} max={winter.end} onChange={setDates} />
+          {dates && people.length > 0 && (
+            <p className={cx('mt-1 text-xs font-semibold', freeForRange(people, dates).length < people.length ? 'text-rose-600' : 'text-emerald-600')}>
+              {freeForRange(people, dates).length} of {people.length} going are free
+            </p>
+          )}
+        </div>
         <div className="relative">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input className="input pl-10" autoFocus placeholder="Search resorts or countries" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -205,20 +222,22 @@ function Resorts({ winter, vacation, trips }: { winter: Winter; vacation: Vacati
             .filter((r) => !q || `${r.name} ${r.country}`.toLowerCase().includes(q.toLowerCase()))
             .sort((a, b) => a.name.localeCompare(b.name))
             .map((r) => {
-              const added = trips.some((t) => t.resortId === r.id);
+              const added = trips.filter((t) => t.resortId === r.id);
+              const same = added.find((t) => t.dates?.start === dates?.start && t.dates?.end === dates?.end);
               return (
                 <button
                   key={r.id}
-                  disabled={added}
-                  onClick={() => navigate(tripUrl({ id: createTrip(vacation.id, r.id) } as Trip))}
-                  className="flex w-full items-center justify-between rounded-2xl px-3 py-2.5 text-left transition hover:bg-sky-50 disabled:opacity-40"
+                  disabled={Boolean(same)}
+                  title={same ? 'Already added on these dates' : undefined}
+                  onClick={() => navigate(tripUrl({ id: createTrip(vacation.id, r.id, dates) } as Trip))}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition hover:bg-sky-50 disabled:opacity-40"
                 >
-                  <span>
-                    <span className="font-semibold">{r.name}</span>
-                    <span className="ml-2 text-sm text-slate-400">{r.country}</span>
+                  <span className="min-w-0">
+                    <span className="block break-words font-semibold leading-snug">{r.name}</span>
+                    <span className="text-sm text-slate-400">{r.country}</span>
                   </span>
-                  <span className="flex items-center gap-1 text-xs text-slate-400">
-                    {added ? <><Check size={13} /> added</> : <><Plane size={12} /> {r.airports.map((a) => airports.find((x) => x.iata === a.iata)?.iata ?? a.iata).join(' · ')}</>}
+                  <span className="flex max-w-[40%] shrink-0 items-center justify-end gap-1 text-right text-xs text-slate-400">
+                    {same ? <><Check size={13} /> on these dates</> : added.length ? <><Check size={13} /> {added.length}× other dates</> : <><Plane size={12} /> {r.airports.map((a) => airports.find((x) => x.iata === a.iata)?.iata ?? a.iata).join(' · ')}</>}
                   </span>
                 </button>
               );
@@ -235,9 +254,11 @@ function Crew({ winter, vacation, people }: { winter: Winter; vacation: Vacation
   const removeFromVacation = useStore((s) => s.removeFromVacation);
   const roster = useWinterFriends(winter);
   const [editing, setEditing] = useState<VacationPerson | null>(null);
-  const free = new Set(vacation.dates ? freeForRange(people, vacation.dates) : people.map((f) => f.id));
+  // free / busy on the chosen resort's dates, else the ones the vacation is planned around
+  const dates = vacationDates(vacation, useTripsOf(vacation.id));
+  const free = new Set(dates ? freeForRange(people, dates) : people.map((f) => f.id));
   const notGoing = roster.filter((f) => !vacation.attendeeIds.includes(f.id));
-  const freeToAdd = vacation.dates ? freeForRange(notGoing, vacation.dates) : [];
+  const freeToAdd = dates ? freeForRange(notGoing, dates) : [];
 
   // "Added by you" first, then one group per collaborator
   const groups = new Map<string, { name: string; people: VacationPerson[] }>([['me', { name: 'you', people: [] }]]);
@@ -254,21 +275,13 @@ function Crew({ winter, vacation, people }: { winter: Winter; vacation: Vacation
   return (
     <section className="card p-6">
       <h2 className="mb-4 text-xl font-extrabold">Dates & crew</h2>
-      <div className="mb-6 flex flex-wrap items-end gap-3">
-        <Field label="Arrive">
-          <input type="date" className="input w-auto" value={vacation.dates?.start ?? ''} min={winter.start} max={winter.end}
-            onChange={(e) => e.target.value && updateVacation(vacation.id, { dates: { start: e.target.value, end: vacation.dates?.end && vacation.dates.end > e.target.value ? vacation.dates.end : e.target.value } })} />
-        </Field>
-        <Field label="Leave">
-          <input type="date" className="input w-auto" value={vacation.dates?.end ?? ''} min={vacation.dates?.start} disabled={!vacation.dates}
-            onChange={(e) => vacation.dates && e.target.value && updateVacation(vacation.id, { dates: { ...vacation.dates, end: e.target.value } })} />
-        </Field>
-        <div className="ml-auto text-right">
-          <div className="text-lg font-extrabold">{nightsOf(vacation.dates)} nights</div>
-          <div className="text-xs text-slate-400">{vacation.dates ? `${skiDaysOf(vacation.dates)} ski days` : 'pick dates'}</div>
-        </div>
+      <div className="mb-6">
+        <div className="label">Planning around</div>
+        <DateRangeFields value={vacation.dates} min={winter.start} max={winter.end} onChange={(dates) => updateVacation(vacation.id, { dates })} />
+        <p className="mt-1 text-xs text-slate-400">New resorts start with these dates. Each resort keeps its own{vacation.dates ? ` · ${skiDaysOf(vacation.dates)} ski days` : ''}.</p>
       </div>
 
+      <AskList people={people} onOpen={setEditing} />
       <div className="mb-3 flex items-center justify-between">
         <span className="label mb-0"><Users size={12} className="mr-1 inline" /> Going ({people.length})</span>
         <Link to={`/w/${winter.id}/v/${vacation.id}/dates`} className="text-xs font-semibold text-sky-600 hover:underline">Availability heatmap →</Link>
@@ -291,12 +304,13 @@ function Crew({ winter, vacation, people }: { winter: Winter; vacation: Vacation
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-semibold">{f.name} <span className="ml-0.5">{sport(f.sport).emoji}</span></div>
                           <div className="text-xs text-slate-400">
-                            {skill(f.skillLevel).label}{f.lessons.wanted ? ' · lessons' : ''}
+                            {skill(f.skillLevel).label}{f.ask?.includes('skill') ? '?' : ''}{f.lessons.wanted ? ' · lessons' : ''}
+                            {askLabels(f).length > 0 && <span className="font-semibold text-amber-600"> · ? ask</span>}
                             {other && <span className="text-amber-600"> · also added by {other.guest?.addedByName ?? 'you'}</span>}
                           </div>
                         </div>
                       </button>
-                      {vacation.dates && (free.has(f.id) ? <Badge color="green">free</Badge> : <Badge color="rose">busy</Badge>)}
+                      {dates && (free.has(f.id) ? <Badge color="green">free</Badge> : <Badge color="rose">busy</Badge>)}
                       <button onClick={() => removeFromVacation(vacation.id, f.id)} className="rounded-full p-1 text-slate-300 opacity-0 transition hover:bg-rose-50 hover:text-rose-500 group-hover:opacity-100" title="Remove from this vacation">
                         <X size={14} />
                       </button>

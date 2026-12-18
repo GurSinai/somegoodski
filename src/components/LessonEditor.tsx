@@ -109,7 +109,7 @@ function LessonForm({ lesson, isNew, currency, trip, friends, onSave, onCancel }
             ))}
           </div>
         ) : (
-          <p className="text-xs text-amber-600">Set the vacation dates first to pick lesson days.</p>
+          <p className="text-xs text-amber-600">Set this trip’s dates first to pick lesson days.</p>
         )}
       </div>
 

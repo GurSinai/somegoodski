@@ -71,7 +71,7 @@ export default function VacationSummary() {
             <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/80">❄ Vacation summary · {st.label}</div>
             <h1 className="mt-1 text-4xl font-extrabold tracking-tight">{vacation.name}</h1>
             <div className="mt-2 text-white/90">
-              {resort?.name}, {resort?.country} · {formatRange(vacation.dates)} · {nightsOf(vacation.dates)} nights · {going.length} riders
+              {resort?.name}, {resort?.country} · {formatRange(plan.trip.dates)} · {nightsOf(plan.trip.dates)} nights · {going.length} riders
             </div>
           </div>
           <div className="flex flex-col items-end gap-2">

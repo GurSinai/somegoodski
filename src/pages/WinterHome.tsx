@@ -6,7 +6,7 @@ import { formatRange, nightsOf } from '../lib/dates';
 import { statusOf } from '../lib/labels';
 import { cheapestCombo, vacationPlan } from '../lib/plan';
 import { cx, money, moneyRange } from '../lib/util';
-import { useActiveWinter, useConverter, useStore, useVacationPeople, useVacationsOf, useWinterFriends } from '../store/useStore';
+import { useActiveWinter, useConverter, useStore, useVacationPeople, useVacationsOf, useWinterFriends, vacationDates } from '../store/useStore';
 import type { Vacation, Winter } from '../types';
 
 export default function WinterHome() {
@@ -142,6 +142,7 @@ function VacationCard({ winter, vacation: v }: { winter: Winter; vacation: Vacat
   const cv = useConverter();
   const trips = allTrips.filter((t) => t.vacationId === v.id);
   const plan = vacationPlan(v, trips, friends, cv);
+  const dates = vacationDates(v, trips);
   const st = statusOf(v.status);
   const cheapest = trips
     .map((t) => cheapestCombo(t, v, friends, cv)?.perPerson.min)
@@ -154,12 +155,12 @@ function VacationCard({ winter, vacation: v }: { winter: Winter; vacation: Vacat
         <Mountains className="absolute inset-x-0 bottom-0 h-16 w-full text-white" />
         <Badge color={st.color} className="absolute right-4 top-4 bg-white/90">{st.label}</Badge>
         <div className="absolute left-5 top-4 text-sm font-semibold text-white/90">
-          {v.dates ? `${nightsOf(v.dates)} nights` : 'Dates TBD'}
+          {dates ? `${nightsOf(dates)} nights` : 'Dates TBD'}
         </div>
       </div>
       <div className="p-5 pt-3">
         <div className="text-xl font-bold group-hover:text-sky-700">{v.name}</div>
-        <div className="mt-0.5 text-sm text-slate-500">{formatRange(v.dates)}</div>
+        <div className="mt-0.5 text-sm text-slate-500">{formatRange(dates)}{!plan && trips.some((t) => t.dates && (t.dates.start !== v.dates?.start || t.dates.end !== v.dates?.end)) ? ' · resorts on other dates too' : ''}</div>
         <div className="mt-4 flex items-center justify-between">
           <div className="flex -space-x-1.5">
             {friends.filter((f) => v.attendeeIds.includes(f.id)).map((f) => <Avatar key={f.id} name={f.name} color={f.color} size={26} ring />)}

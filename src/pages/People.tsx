@@ -1,10 +1,10 @@
-import { ArrowRight, CalendarDays, GraduationCap, Package, Plus, UserPlus, Users, Wallet } from 'lucide-react';
+import { ArrowRight, CalendarDays, CircleHelp, GraduationCap, Package, Plus, UserPlus, Users, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import FriendDrawer from '../components/FriendDrawer';
 import { Avatar, Badge, Button, Empty, PageHeader, Stat } from '../components/ui';
 import { gearKeys } from '../lib/combinations';
-import { SKILLS, skill, sport } from '../lib/labels';
+import { askLabels, SKILLS, skill, sport } from '../lib/labels';
 import { money } from '../lib/util';
 import { useActiveWinter, useStore, useWinterFriends } from '../store/useStore';
 import type { Friend } from '../types';
@@ -66,6 +66,7 @@ export default function People() {
         </Empty>
       ) : (
         <>
+          <AskList people={friends} onOpen={openDrawer} />
           <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
             <Stat icon={<Users size={16} />} label="Riders" value={friends.length} sub={`⛷️ ${stats.skis} · 🏂 ${stats.boards}`} />
             <Stat icon={<GraduationCap size={16} />} label="Want lessons" value={stats.lessons} sub={stats.lessonDays ? `${stats.lessonDays} lesson days in total` : '—'} />
@@ -108,6 +109,7 @@ export default function People() {
                         </Badge>
                       )}
                       {gearKeys(f).length > 0 && <Badge><Package size={12} /> Rents {gearKeys(f).length} item{gearKeys(f).length > 1 ? 's' : ''}</Badge>}
+                      {askLabels(f).length > 0 && <Badge color="amber" className="ring-amber-300"><CircleHelp size={12} /> Ask: {askLabels(f).join(', ')}</Badge>}
                     </div>
                   </div>
                 </div>
@@ -146,6 +148,26 @@ export default function People() {
       )}
 
       <FriendDrawer friend={editing} winter={winter} open={open} onClose={() => setOpen(false)} />
+    </div>
+  );
+}
+
+/** Riders with choices marked "?": who to ask about what. */
+export function AskList<P extends Friend>({ people, onOpen }: { people: P[]; onOpen?: (p: P) => void }) {
+  const open = people.filter((p) => askLabels(p).length);
+  if (!open.length) return null;
+  return (
+    <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+      <div className="mb-2 flex items-center gap-2 text-sm font-bold text-amber-800"><CircleHelp size={16} /> Still to ask</div>
+      <div className="flex flex-wrap gap-2">
+        {open.map((p) => (
+          <button key={p.id} type="button" onClick={() => onOpen?.(p)} disabled={!onOpen}
+            className="flex items-center gap-2 rounded-full bg-white py-1 pl-1 pr-3 text-left text-xs shadow-sm ring-1 ring-amber-100 enabled:hover:ring-amber-300">
+            <Avatar name={p.name} color={p.color} size={22} />
+            <span><b className="text-slate-800">{p.name}</b> <span className="text-slate-500">{askLabels(p).join(', ')}</span></span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

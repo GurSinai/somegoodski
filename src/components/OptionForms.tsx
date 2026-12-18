@@ -357,7 +357,7 @@ function HotelSummary({ hotel: h, people, nights }: { hotel: HotelOption; people
   const display = useStore((s) => s.settings.currency);
   const cv = useConverter();
   if (!h.price) return null;
-  if (!nights) return <p className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">Set the vacation dates to see the totals.</p>;
+  if (!nights) return <p className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">Set this trip’s dates to see the totals.</p>;
 
   const perNight = h.per === 'stay' ? h.price / nights : h.price; // per room or per person
   const perRoom = h.pricing === 'per-room';

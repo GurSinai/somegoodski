@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import AvailabilityBoard, { ring } from '../components/AvailabilityBoard';
 import { Button, Empty, PageHeader } from '../components/ui';
 import { formatRange, nightsOf } from '../lib/dates';
-import { useActiveWinter, useStore, useVacationsOf, useWinterFriends } from '../store/useStore';
+import { useActiveWinter, useStore, useVacationsOf, useWinterFriends, vacationDates } from '../store/useStore';
 import type { DateRange } from '../types';
 
 // Vacation ranges on the calendar get these ring colors, in order.
@@ -18,7 +18,8 @@ export default function Dates() {
   const setAvailability = useStore((s) => s.setAvailability);
   const createVacation = useStore((s) => s.createVacation);
   const navigate = useNavigate();
-  const datedVacations = vacations.filter((v) => v.dates);
+  const trips = useStore((s) => s.trips);
+  const datedVacations = vacations.map((v) => ({ ...v, dates: vacationDates(v, trips) })).filter((v) => v.dates);
 
   if (friends.length === 0) {
     return (

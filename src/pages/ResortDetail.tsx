@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink, Pencil, Plane, Plus, Snowflake, Trash2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Pencil, Plane, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ResortIndexPanel, { Stars } from '../components/ResortIndexPanel';
@@ -31,11 +31,8 @@ export default function ResortDetail() {
 
   const trips = allTrips.filter((t) => t.resortId === resort.id);
   const indexEntry = resort.indexSlug ? RESORT_INDEX[resort.indexSlug] : undefined;
-  const addTo = (vacationId: string) => {
-    const existing = trips.find((t) => t.vacationId === vacationId);
-    const tripId = existing?.id ?? createTrip(vacationId, resort.id);
-    navigate(`/w/${winter!.id}/v/${vacationId}/t/${tripId}`);
-  };
+  // a new trip on the vacation's dates each time: change them on the trip page to compare dates
+  const addTo = (vacationId: string) => navigate(`/w/${winter!.id}/v/${vacationId}/t/${createTrip(vacationId, resort.id)}`);
 
   return (
     <div>
@@ -64,10 +61,10 @@ export default function ResortDetail() {
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {vacations.map((v) => {
-                    const added = trips.some((t) => t.vacationId === v.id);
+                    const added = trips.filter((t) => t.vacationId === v.id).length;
                     return (
-                      <Button key={v.id} size="sm" variant={added ? 'secondary' : 'primary'} onClick={() => addTo(v.id)} title={formatRange(v.dates)}>
-                        {added ? <Snowflake size={13} /> : <Plus size={13} />} {v.name}{added ? ' (open)' : ''}
+                      <Button key={v.id} size="sm" variant={added ? 'secondary' : 'primary'} onClick={() => addTo(v.id)} title={`Add on ${formatRange(v.dates)}; change the dates on the next page`}>
+                        <Plus size={13} /> {v.name}{added ? ` (again, ${added} already)` : ''}
                       </Button>
                     );
                   })}
@@ -89,7 +86,7 @@ export default function ResortDetail() {
               return (
                 <Link key={t.id} to={`/w/${w.id}/v/${v.id}/t/${t.id}`} className="flex items-center gap-2 rounded-full border border-slate-100 px-3 py-1.5 text-sm hover:border-sky-200 hover:bg-sky-50">
                   <span className="font-semibold">{v.name}</span>
-                  <span className="text-slate-400">Winter {w.year} · {formatRange(v.dates)}</span>
+                  <span className="text-slate-400">Winter {w.year} · {formatRange(t.dates)}</span>
                   {v.selectedTripId === t.id && <Badge color="green">chosen</Badge>}
                 </Link>
               );

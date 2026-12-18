@@ -7,7 +7,7 @@ import { formatRange, nightsOf } from '../lib/dates';
 import { useActiveWinter, useStore, useVacation, useVacationPeople } from '../store/useStore';
 import type { DateRange } from '../types';
 
-/** A vacation's own heatmap: just the people going (yours and your partner's). Picking dates sets the vacation's dates. */
+/** A vacation's own heatmap: just the people going (yours and your partner's). Picking dates sets the dates it's planned around. */
 export default function VacationDates() {
   const { vacationId } = useParams();
   const winter = useActiveWinter()!;
@@ -15,6 +15,7 @@ export default function VacationDates() {
   const people = useVacationPeople(vacation);
   const setVacationAvailability = useStore((s) => s.setVacationAvailability);
   const updateVacation = useStore((s) => s.updateVacation);
+  const trips = useStore((s) => s.trips).filter((t) => t.vacationId === vacationId && t.dates);
 
   if (!vacation || vacation.winterId !== winter.id) {
     return <div className="text-slate-500">Vacation not found. <Link to={`/w/${winter.id}`} className="text-sky-600">Back to Winter {winter.year}</Link></div>;
@@ -22,7 +23,7 @@ export default function VacationDates() {
 
   const setDates = (r: DateRange) => {
     const label = `${formatRange(r)} (${nightsOf(r)} nights)`;
-    if (!vacation.dates || confirm(`Change “${vacation.name}” to ${label}?`)) updateVacation(vacation.id, { dates: r });
+    if (!vacation.dates || confirm(`Plan “${vacation.name}” around ${label}? New resorts start with these dates; resorts already added keep theirs.`)) updateVacation(vacation.id, { dates: r });
   };
 
   return (
@@ -38,8 +39,8 @@ export default function VacationDates() {
         title={`When can the ${vacation.name} crew go?`}
         subtitle={
           vacation.dates
-            ? `Currently ${formatRange(vacation.dates)} · ${nightsOf(vacation.dates)} nights. Drag across days or pick a best window to change it.`
-            : 'Drag across days or pick a best window to set the dates.'
+            ? `Planned around ${formatRange(vacation.dates)} · ${nightsOf(vacation.dates)} nights. Each resort has its own dates (shown as dashed rings). Drag across days or pick a best window to change it.`
+            : 'Drag across days or pick a best window to set the dates new resorts start with.'
         }
       />
       <VacationTabs winterId={winter.id} vacationId={vacation.id} active="dates" />
@@ -54,8 +55,8 @@ export default function VacationDates() {
           start={winter.start}
           end={winter.end}
           setAvailability={(id, days, on) => setVacationAvailability(vacation.id, id, days, on)}
-          rings={vacation.dates ? [{ range: vacation.dates, color: '#f59e0b' }] : []}
-          pickLabel="Use these dates"
+          rings={[...(vacation.dates ? [{ range: vacation.dates, color: '#f59e0b' }] : []), ...trips.filter((t) => t.dates!.start !== vacation.dates?.start || t.dates!.end !== vacation.dates?.end).map((t) => ({ range: t.dates!, color: '#94a3b8' }))]}
+          pickLabel="Plan around these dates"
           onPick={setDates}
         />
       )}

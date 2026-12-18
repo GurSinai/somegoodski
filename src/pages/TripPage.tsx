@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import OptionDrawer, { type AnyOption, type OptionKind } from '../components/OptionForms';
 import TripComparison from '../components/TripComparison';
 import { ExpensesTab, FlightsTab, HotelsTab, PassesTab, RentalTab, TransfersTab } from '../components/TripTabs';
-import { Badge, Button, Mountains } from '../components/ui';
+import { Badge, Button, DateRangeFields, Mountains } from '../components/ui';
+import { freeForRange } from '../lib/availability';
 import { formatRange, nightsOf } from '../lib/dates';
 import { cx } from '../lib/util';
 import { pricedTrip, useActiveWinter, useConverter, useResort, useStore, useTrip, useVacation, useVacationPeople } from '../store/useStore';
@@ -22,6 +23,7 @@ export default function TripPage() {
   const cv = useConverter();
   const airports = useStore((s) => s.airports);
   const updateVacation = useStore((s) => s.updateVacation);
+  const updateTrip = useStore((s) => s.updateTrip);
   const removeTrip = useStore((s) => s.removeTrip);
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>(() => (trip && trip.flights.length ? 'compare' : 'flights'));
@@ -31,6 +33,8 @@ export default function TripPage() {
     return <div className="text-slate-500">Resort not found. <Link to={`/w/${winter.id}`} className="text-sky-600">Back to Winter {winter.year}</Link></div>;
   }
   const pt = pricedTrip(trip, vacation, cv);
+  const free = trip.dates ? new Set(freeForRange(going, trip.dates)) : null;
+  const busy = free ? going.filter((f) => !free.has(f.id)) : [];
   const chosen = vacation.selectedTripId === trip.id;
   const vacationUrl = `/w/${winter.id}/v/${vacation.id}`;
   // tabs show converted prices; editing must start from the option as entered
@@ -68,7 +72,9 @@ export default function TripPage() {
               {resort?.name ?? trip.name}
               {chosen && <Badge color="green" className="text-sm"><Star size={13} /> Chosen</Badge>}
             </h1>
-            <div className="mt-2 text-slate-500">{vacation.name} · {formatRange(vacation.dates)} · {nightsOf(vacation.dates)} nights · {vacation.attendeeIds.length} riders</div>
+            <div className="mt-2 text-slate-500">{vacation.name} · {formatRange(trip.dates)} · {nightsOf(trip.dates)} nights · {vacation.attendeeIds.length} riders</div>
+            <DateRangeFields className="mt-3" value={trip.dates} min={winter.start} max={winter.end} onChange={(dates) => updateTrip(trip.id, { dates })} />
+            {busy.length > 0 && <p className="mt-1 text-xs font-semibold text-rose-600">Not free on these dates: {busy.map((f) => f.name).join(', ')}</p>}
             <div className="mt-3 flex flex-wrap gap-1.5">
               {resort?.airports.map((a) => (
                 <Badge key={a.iata} color="sky"><Plane size={11} /> {a.iata} · {airports.find((x) => x.iata === a.iata)?.city} · {driveTime(a.driveTimeMin)}</Badge>
@@ -84,7 +90,7 @@ export default function TripPage() {
               </Button>
             )}
             <Link to={`/resorts/${trip.resortId}`}><Button variant="ghost" size="sm"><ExternalLink size={15} /></Button></Link>
-            <Button variant="danger" size="sm" onClick={() => { if (confirm(`Remove ${resort?.name} from ${vacation.name}?`)) { removeTrip(trip.id); navigate(vacationUrl); } }}>
+            <Button variant="danger" size="sm" onClick={() => { if (confirm(`Remove ${resort?.name} (${formatRange(trip.dates)}) from ${vacation.name}?`)) { removeTrip(trip.id); navigate(vacationUrl); } }}>
               <Trash2 size={15} />
             </Button>
           </div>
@@ -112,7 +118,7 @@ export default function TripPage() {
             <Button variant="accent" size="sm"><ClipboardList size={14} /> Vacation summary →</Button>
           </Link>
         )}
-        {!vacation.dates && <Badge color="amber">Set dates on the vacation to price per-night and per-day items</Badge>}
+        {!trip.dates && <Badge color="amber">Set this trip’s dates to price per-night and per-day items</Badge>}
       </div>
 
       {tab === 'flights' && <FlightsTab {...tabProps} />}

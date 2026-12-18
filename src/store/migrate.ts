@@ -6,7 +6,7 @@ import type { AppData, Currency, GearPiece, GearTier } from '../types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-export const CURRENT_VERSION = 8;
+export const CURRENT_VERSION = 9;
 
 /** Upgrades persisted data or an imported backup from any earlier version. */
 export function migrate(data: any, version: number): AppData {
@@ -18,6 +18,7 @@ export function migrate(data: any, version: number): AppData {
   if (version < 6) d = v5ToV6(d);
   if (version < 7) d = v6ToV7(d);
   if (version < 8) d = v7ToV8(d);
+  if (version < 9) d = v8ToV9(d);
   return d as AppData;
 }
 
@@ -255,4 +256,10 @@ function v6ToV7(old: any): any {
 /** v8: vacations can hold guests, people a collaborator added to a shared vacation. */
 function v7ToV8(old: any): any {
   return { ...old, version: 8, vacations: (old.vacations ?? []).map((v: any) => ({ ...v, guests: v.guests ?? [] })) };
+}
+
+/** v9: every trip has its own dates (prices change with them), starting from its vacation's. */
+function v8ToV9(old: any): any {
+  const dates = new Map((old.vacations ?? []).map((v: any) => [v.id, v.dates ?? null]));
+  return { ...old, version: 9, trips: (old.trips ?? []).map((t: any) => ({ ...t, dates: t.dates !== undefined ? t.dates : dates.get(t.vacationId) ?? null })) };
 }

@@ -16,6 +16,7 @@ export function useReportData(vacation: Vacation, plan: { trip: Trip; combo: Com
   if (!plan) return null;
   return {
     vacation,
+    dates: plan.trip.dates,
     resort: resorts.find((r) => r.id === plan.trip.resortId),
     airport: airports.find((a) => a.iata === plan.combo.airport),
     combo: plan.combo,

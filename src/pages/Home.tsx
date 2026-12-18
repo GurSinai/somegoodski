@@ -8,7 +8,7 @@ import { Button, Mountains } from '../components/ui';
 import { upcomingWinterYear } from '../data/seed';
 import { fromISO } from '../lib/dates';
 import { isLocalServer } from '../lib/util';
-import { useStore } from '../store/useStore';
+import { useStore, vacationDates } from '../store/useStore';
 
 // Any video/photo dropped into src/assets/home is picked up automatically.
 const MEDIA = Object.entries(
@@ -29,6 +29,7 @@ const randomIndex = (exclude = -1) => {
 export default function Home() {
   const winters = useStore((s) => s.winters);
   const vacations = useStore((s) => s.vacations);
+  const trips = useStore((s) => s.trips);
   const createWinter = useStore((s) => s.createWinter);
   const navigate = useNavigate();
   const [mediaIdx, setMediaIdx] = useState(() => randomIndex());
@@ -42,9 +43,11 @@ export default function Home() {
     if (!winter) return null;
     const today = new Date();
     return vacations
-      .filter((v) => v.winterId === winter.id && v.dates && fromISO(v.dates.start) >= today)
+      .filter((v) => v.winterId === winter.id)
+      .map((v) => ({ ...v, dates: vacationDates(v, trips) }))
+      .filter((v) => v.dates && fromISO(v.dates.start) >= today)
       .sort((a, b) => a.dates!.start.localeCompare(b.dates!.start))[0] ?? null;
-  }, [winter, vacations]);
+  }, [winter, vacations, trips]);
   const winterVacations = winter ? vacations.filter((v) => v.winterId === winter.id).length : 0;
 
   return (

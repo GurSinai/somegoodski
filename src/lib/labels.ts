@@ -1,4 +1,4 @@
-import type { HotelOption, StayType, GearPiece, GearPriceKey, GearTier, SkillLevel, Sport, TransferType, VacationStatus } from '../types';
+import type { AskTopic, HotelOption, StayType, GearPiece, GearPriceKey, GearTier, SkillLevel, Sport, TransferType, VacationStatus } from '../types';
 
 export const SKILLS: { value: SkillLevel; label: string; color: string; dot: string }[] = [
   { value: 'never', label: 'First timer', color: 'slate', dot: '#94a3b8' },
@@ -8,6 +8,16 @@ export const SKILLS: { value: SkillLevel; label: string; color: string; dot: str
   { value: 'expert', label: 'Expert', color: 'violet', dot: '#1e293b' },
 ];
 export const skill = (v: SkillLevel) => SKILLS.find((s) => s.value === v)!;
+
+export const ASK_TOPICS: { value: AskTopic; label: string }[] = [
+  { value: 'sport', label: 'ski or board' },
+  { value: 'skill', label: 'skill level' },
+  { value: 'equipment', label: 'ski / board rental' },
+  { value: 'pieces', label: 'other rental gear' },
+  { value: 'lessons', label: 'lessons' },
+];
+/** What's still to ask a rider, in a fixed order: "skill level, lessons". */
+export const askLabels = (f: { ask?: AskTopic[] }) => ASK_TOPICS.filter((t) => f.ask?.includes(t.value)).map((t) => t.label);
 
 export const SPORTS: { value: Sport; label: string; emoji: string }[] = [
   { value: 'ski', label: 'Ski', emoji: '⛷️' },

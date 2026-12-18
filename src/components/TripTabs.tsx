@@ -2,7 +2,7 @@ import { Check, ExternalLink, GraduationCap, Pencil, Plus, RotateCcw } from 'luc
 import type { ReactNode } from 'react';
 import { expenseShare, gasPerVehicle, gearKeys, lessonRiders, lessonShare, hotelPerPerson, passFor, passPrice, quoteFor, shopQuote, transferPerPerson, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { nightsOf, skiDaysOf } from '../lib/dates';
-import { gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
+import { askLabels, gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
 import { useResort, useStore } from '../store/useStore';
 import { symbolOf } from '../lib/fx';
@@ -244,8 +244,15 @@ export function RentalTab({ trip, friends, edit }: TabProps) {
   const renters = friends.filter((f) => gearKeys(f).length > 0);
   const setAll = (shopId: string | null) => renters.forEach((f) => setShopChoice(trip.id, f.id, shopId));
 
+  const unsure = friends.filter((f) => f.ask?.some((t) => t === 'equipment' || t === 'pieces' || t === 'lessons'));
+
   return (
     <div className="space-y-8">
+      {unsure.length > 0 && (
+        <p className="rounded-2xl bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
+          <b>Still to ask:</b> {unsure.map((f) => `${f.name} (${askLabels(f).filter((l) => /rental|lessons/.test(l)).join(', ')})`).join(' · ')}. Prices below use the current guess.
+        </p>
+      )}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {trip.shops.map((s) => (
           <OptionCard key={s.id} origin={s.currency} onClick={() => edit('shops', s, false)} link={s.link} notes={s.notes}

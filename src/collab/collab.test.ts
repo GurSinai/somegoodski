@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createInitialData } from '../data/seed';
 import { migrate } from '../store/migrate';
-import { newFriend, useStore, vacationPeople } from '../store/useStore';
+import { newFriend, useStore, vacationDates, vacationPeople } from '../store/useStore';
 import type { AppData, HotelOption, Trip, VacationGuest } from '../types';
 import { applyShared, extractShared, makeFile, type Me, type SharedVacationFile } from './bundle';
 import { canonical, ConflictError, localShared, setBackend, shareVacation, syncNow, type Backend } from './engine';
@@ -16,7 +16,7 @@ const hotel = (id: string, price: number, name = id): HotelOption => ({
   id, name, currency: 'EUR', price, per: 'night', pricing: 'per-room', roomCapacity: 2, type: 'hotel', rating: null, skiInOut: false, walkable: true, liftMin: 5, link: '', notes: '',
 });
 const trip = (patch: Partial<Trip> = {}): Trip => ({
-  id: 't1', vacationId: 'v1', resortId: 'tignes-val-disere', name: 'Tignes', flights: [], transfers: [], hotels: [], skiPasses: [], shops: [], expenses: [],
+  id: 't1', vacationId: 'v1', resortId: 'tignes-val-disere', name: 'Tignes', dates: { start: '2027-01-09', end: '2027-01-16' }, flights: [], transfers: [], hotels: [], skiPasses: [], shops: [], expenses: [],
   flightChoice: {}, passChoice: {}, shopChoice: {}, selectedComboId: null, createdAt: '2026-10-01T00:00:00Z', ...patch,
 });
 const guest = (id: string, name: string, by: Me, availability: string[] = []): VacationGuest => ({
@@ -348,5 +348,53 @@ describe('vacation files', () => {
     expect(localShared('v1')!.data.vacation.name).toBe('My name');
     importVacationFile(theirs, 'replace');
     expect(localShared('v1')!.data.vacation.name).toBe('Their name');
+  });
+});
+
+describe('trips on their own dates', () => {
+  const JAN = { start: '2027-01-09', end: '2027-01-16' };
+  const FEB = { start: '2027-02-06', end: '2027-02-13' };
+
+  it('migrates v8 data by giving each trip its vacation’s dates', () => {
+    const d = gurData() as unknown as { trips: { dates?: unknown }[]; vacations: { dates: unknown }[] };
+    delete d.trips[0].dates;
+    d.vacations[0].dates = JAN;
+    expect(migrate({ ...d, version: 8 }, 8).trips[0].dates).toEqual(JAN);
+  });
+
+  it('adds the same resort twice on different dates; the chosen one sets the vacation’s dates', () => {
+    useStore.setState(gurData());
+    const s = useStore.getState();
+    const again = s.createTrip('v1', 'tignes-val-disere', FEB);
+    const plain = s.createTrip('v1', 'ischgl');
+    const trips = useStore.getState().trips;
+    expect(trips.filter((t) => t.resortId === 'tignes-val-disere').map((t) => t.dates)).toEqual([JAN, FEB]);
+    expect(trips.find((t) => t.id === plain)!.dates).toEqual(JAN); // defaults to the vacation's
+    const v = useStore.getState().vacations[0];
+    expect(vacationDates(v, trips)).toEqual(JAN);
+    expect(vacationDates({ ...v, selectedTripId: again }, trips)).toEqual(FEB);
+  });
+
+  it('a shared vacation from an older app gets its trips dated from the vacation', () => {
+    const ex = extractShared(gurData(), 'v1', GUR)!;
+    const old = makeFile(ex.winter, { ...ex.data, trips: ex.data.trips.map(({ dates: _d, ...t }) => t as Trip) }, 'Dana');
+    old.appVersion = 8;
+    useStore.setState(createInitialData());
+    importVacationFile(old);
+    expect(useStore.getState().trips[0].dates).toEqual(JAN);
+  });
+});
+
+describe('“?” marks on riders', () => {
+  it('travel with the rider to a partner and back, and merge like other choices', () => {
+    const d = gurData();
+    d.friends[0] = { ...d.friends[0], ask: ['lessons', 'equipment'] };
+    const ex = extractShared(d, 'v1', GUR)!;
+    const dana = applyShared(createInitialData(), ex.winter, ex.data, DANA);
+    expect(dana.vacations[0].guests[0].profile.ask).toEqual(['lessons', 'equipment']);
+    // Dana got the answer about lessons; Gur meanwhile marked skill as unknown
+    const base = ex.data.people[0].profile;
+    const merged = merge3(base, { ...base, ask: ['lessons', 'equipment', 'skill'] }, { ...base, ask: ['equipment'] });
+    expect(merged.ask).toEqual(['equipment', 'skill']);
   });
 });
