@@ -53,7 +53,7 @@ function PinButton({ on, onClick, label }: { on: boolean; onClick: () => void; l
 
 const flightName = (f: FlightOption | null) => (f ? `${f.airline || 'Flight'} · ${f.airport}` : '—');
 
-export default function TripComparison({ trip, vacation, friends }: { trip: PricedTrip; vacation: Vacation; friends: WinterFriend[] }) {
+export default function TripComparison({ trip, vacation, friends, onSummary }: { trip: PricedTrip; vacation: Vacation; friends: WinterFriend[]; onSummary?: () => void }) {
   const currency = useStore((s) => s.settings.currency);
   const resort = useStore((s) => s.resorts.find((r) => r.id === trip.resortId));
   const updateTrip = useStore((s) => s.updateTrip);
@@ -366,11 +366,13 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
                 <Button onClick={() => updateTrip(trip.id, { selectedComboId: null })}>
                   <Check size={16} className="text-emerald-600" /> Selected plan (click to unselect)
                 </Button>
-                {vacation.selectedTripId === trip.id && (
+                {vacation.selectedTripId === trip.id && (onSummary ? (
+                  <Button variant="accent" onClick={onSummary}><ClipboardList size={16} /> Vacation summary →</Button>
+                ) : (
                   <Link to={`/w/${vacation.winterId}/v/${vacation.id}/summary`}>
                     <Button variant="accent"><ClipboardList size={16} /> Vacation summary →</Button>
                   </Link>
-                )}
+                ))}
               </div>
             ) : (
               <Button variant="accent" onClick={() => {

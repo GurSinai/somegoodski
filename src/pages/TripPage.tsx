@@ -28,7 +28,7 @@ export default function TripPage() {
   const updateTrip = useStore((s) => s.updateTrip);
   const removeTrip = useStore((s) => s.removeTrip);
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>(() => (trip && trip.flights.length ? 'compare' : 'flights'));
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.hash.split('?')[1]).get('tab') === 'compare' || (trip && trip.flights.length) ? 'compare' : 'flights'));
   const [exporting, setExporting] = useState(false);
   const currency = useStore((s) => s.settings.currency);
   const [editing, setEditing] = useState<{ kind: OptionKind; option: AnyOption; isNew: boolean } | null>(null);
@@ -135,7 +135,7 @@ export default function TripPage() {
       {tab === 'skiPasses' && <PassesTab {...tabProps} />}
       {tab === 'shops' && <RentalTab {...tabProps} />}
       {tab === 'expenses' && <ExpensesTab {...tabProps} />}
-      {tab === 'compare' && <TripComparison trip={pt} vacation={vacation} friends={going} />}
+      {tab === 'compare' && <TripComparison trip={pt} vacation={vacation} friends={going} onSummary={() => { setTab('summary'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
       {tab === 'summary' && (
         <>
           {vacation.selectedTripId && !chosen && (
@@ -143,7 +143,7 @@ export default function TripPage() {
               {vacation.name}’s chosen resort is another one, so its plan is shown. <b>Choose this resort</b> above to plan with {resort?.name.split(' – ')[0] ?? 'it'} instead.
             </p>
           )}
-          <SummaryView vacation={vacation} />
+          <SummaryView vacation={vacation} onCompare={() => setTab('compare')} />
         </>
       )}
 

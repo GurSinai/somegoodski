@@ -5,6 +5,7 @@ import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components
 import { Band, DocHeader } from '../components/PdfTemplate';
 import { FriendReport, GroupReport, PerPersonBlock, ReportSections, reportHeader } from '../components/Reports';
 import { Avatar, Button } from '../components/ui';
+import VacationTabs from '../components/VacationTabs';
 import { fileSafe } from '../lib/pdf';
 import { vacationPlan } from '../lib/plan';
 import { cx } from '../lib/util';
@@ -26,6 +27,12 @@ export default function VacationSummary() {
         <ChevronRight size={14} />
         <span className="text-slate-700">Summary</span>
       </div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <Link to={`/w/${winter.id}/v/${vacation.id}`}>
+          <Button variant="ghost" size="sm"><ArrowLeft size={15} /> Back to {vacation.name}</Button>
+        </Link>
+      </div>
+      <VacationTabs winterId={winter.id} vacationId={vacation.id} active="summary" />
       <SummaryView vacation={vacation} />
     </div>
   );
@@ -35,7 +42,7 @@ export default function VacationSummary() {
  * The vacation's chosen plan laid out like its PDF: title and key facts, trail map, calendar,
  * planner's summary, prices with notes, per person, notes. Also shown as a tab of the trip page.
  */
-export function SummaryView({ vacation }: { vacation: Vacation }) {
+export function SummaryView({ vacation, onCompare }: { vacation: Vacation; onCompare?: () => void }) {
   const friends = useVacationPeople(vacation);
   const trips = useTripsOf(vacation.id);
   const cv = useConverter();
@@ -46,6 +53,8 @@ export function SummaryView({ vacation }: { vacation: Vacation }) {
   const bags = useBags(vacation);
   const [params, setParams] = useSearchParams();
   const vacationUrl = `/w/${vacation.winterId}/v/${vacation.id}`;
+  // where a plan gets picked: the chosen resort's comparison, else the first resort's
+  const compareTrip = vacation.selectedTripId ?? trips[0]?.id;
 
   if (!plan || !data) {
     return (
@@ -55,7 +64,13 @@ export function SummaryView({ vacation }: { vacation: Vacation }) {
         <p className="mt-2 text-sm text-slate-500">
           The summary appears once you <b>choose a resort</b> for {vacation.name} and <b>select a combination</b> in its Trip comparison.
         </p>
-        <Link to={vacationUrl}><Button variant="primary" className="mt-5"><ArrowLeft size={15} /> Back to {vacation.name}</Button></Link>
+        {onCompare ? (
+          <Button variant="primary" className="mt-5" onClick={onCompare}><ArrowLeft size={15} /> Back to Trip comparison</Button>
+        ) : compareTrip ? (
+          <Link to={`${vacationUrl}/t/${compareTrip}?tab=compare`}><Button variant="primary" className="mt-5"><ArrowLeft size={15} /> Back to Trip comparison</Button></Link>
+        ) : (
+          <Link to={vacationUrl}><Button variant="primary" className="mt-5"><ArrowLeft size={15} /> Choose a resort in {vacation.name}</Button></Link>
+        )}
       </div>
     );
   }
