@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { BedDouble, Bus, LayoutList, MapPin, PlaneLanding, PlaneTakeoff, Receipt, Shirt, Ticket, type LucideIcon } from 'lucide-react';
+import { BedDouble, Bus, LayoutList, MapPin, PlaneLanding, PlaneTakeoff, Receipt, Shirt, Ticket } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { gasPerVehicle, hotelPerPerson, lessonRiders, lessonShare, passPrice, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
@@ -9,6 +9,7 @@ import type { Airport, FlightOption, Leg, PricedTrip, Resort, ResortAirport, Tra
 import { COST_COLORS } from './CostBar';
 import { lessonTitle } from './LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport } from './PdfExport';
+import { Block, Dim, DocHeader, DocSheet, type Col, type Row } from './PdfTemplate';
 import { Button, Drawer } from './ui';
 
 /** Sections of a trip that can be exported; `airports` combines flights and transfers per airport. */
@@ -56,81 +57,16 @@ export function TripDocument({ data, sections }: { data: SectionData; sections: 
     ['Prices', `${data.currency}, per person`],
   ];
   return (
-    <div style={{ width: 794, minHeight: 1123, fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }} className="flex flex-col bg-white px-10 pt-10 text-slate-800">
-      <div className="mb-6 flex items-start justify-between gap-6 border-b-2 border-slate-800 pb-4">
-        <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-sky-600">{data.vacation.name}</div>
-          <div className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight text-slate-900">{data.resort?.name.split(' – ')[0] ?? 'Trip'}</div>
-          {data.resort && <div className="text-[12px] text-slate-500">{data.resort.country}</div>}
-        </div>
-        <div className="grid shrink-0 grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-[11px]">
-          {facts.map(([k, v]) => (
-            <div key={k} className="contents">
-              <span className="text-right font-semibold uppercase tracking-wider text-slate-400">{k}</span>
-              <span className="font-semibold text-slate-800">{v}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
+    <DocSheet>
+      <DocHeader kicker={data.vacation.name} title={data.resort?.name.split(' – ')[0] ?? 'Trip'} sub={data.resort?.country} facts={facts} />
       <div className="space-y-5">
         <Overview data={data} sections={sections} />
         {sections.map((s) => <Section key={s} data={data} section={s} />)}
       </div>
-
-      <div className="mt-auto flex justify-between pb-6 pt-8 text-[9px] text-slate-400">
-        <span>SomeGoodSki · {format(new Date(), 'd MMM yyyy')}</span>
-        <span>★ cheapest option</span>
-      </div>
-    </div>
+    </DocSheet>
   );
 }
 
-interface Col { label: string; right?: boolean; className?: string; w?: string } // w: width, so similar tables line up
-interface Row { key: string; cells: ReactNode[]; best?: boolean }
-
-/** A titled band and a compact table under it, kept on one page when it fits. */
-function Block({ icon: Icon, color, title, note, cols, rows, empty = 'Nothing entered yet' }: {
-  icon: LucideIcon; color: string; title: ReactNode; note?: string; cols: Col[]; rows: Row[]; empty?: string;
-}) {
-  return (
-    <div data-pdf-block className="overflow-hidden rounded-lg border border-slate-200">
-      <div className="flex items-center gap-2.5 px-3 py-2" style={{ background: `${color}1f` }}>
-        <Icon size={16} color={color} strokeWidth={2.4} />
-        <span className="text-[11.5px] font-extrabold uppercase tracking-[0.12em] text-slate-700">{title}</span>
-        {note && <span className="ml-auto text-[10px] font-semibold text-slate-500">{note}</span>}
-      </div>
-      {rows.length === 0 ? (
-        <div className="px-3 py-2.5 text-[11px] text-slate-400">{empty}</div>
-      ) : (
-        <table className={cx('w-full text-[11.5px]', cols.some((c) => c.w) && 'table-fixed')}>
-          {cols.some((c) => c.w) && <colgroup>{cols.map((c, i) => <col key={i} style={{ width: c.w }} />)}</colgroup>}
-          <thead>
-            <tr className="bg-slate-50 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-400">
-              {cols.map((c, i) => <th key={i} className={cx('px-3 py-1.5 text-left font-bold', c.right && 'text-right', c.className)}>{c.label}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.key} className={cx('border-t border-slate-100', r.best && 'bg-emerald-50/70')}>
-                {r.cells.map((c, i) => {
-                  const last = i === r.cells.length - 1;
-                  return (
-                    <td key={i} className={cx('px-3 py-1.5 align-middle', cols[i]?.right && 'text-right', last && 'whitespace-nowrap text-[12.5px] font-extrabold', last && r.best && 'text-emerald-700')}>
-                      {last && r.best && '★ '}{c}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
-const Dim = ({ children }: { children: ReactNode }) => <span className="text-slate-400">{children}</span>;
 /** Sorts by price and marks the cheapest when there is more than one. */
 const ranked = <T,>(list: T[], price: (x: T) => number) => {
   const sorted = byPrice(list, price);

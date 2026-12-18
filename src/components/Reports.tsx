@@ -1,6 +1,6 @@
-import { gearKeys } from '../lib/combinations';
-import { format } from 'date-fns';
+import { Users, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { gearKeys } from '../lib/combinations';
 import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, nightsOf, skiDaysOf } from '../lib/dates';
 import { comboTransferLabel, gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
@@ -8,6 +8,7 @@ import { addRange, money, moneyRange, range } from '../lib/util';
 import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
 import { lessonDaysLabel, lessonTitle } from './LessonEditor';
+import { Block, Dim, DocHeader, DocSheet, Dot } from './PdfTemplate';
 
 export interface ReportData {
   vacation: Vacation;
@@ -20,58 +21,16 @@ export interface ReportData {
   currency: string;
 }
 
-/** Fixed-width A4 sheet. Kept free of app chrome so it rasterizes cleanly. */
-export function Sheet({ children }: { children: ReactNode }) {
-  return (
-    <div style={{ width: 794, minHeight: 1123, fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }} className="flex flex-col bg-white text-slate-800">
-      {children}
-      <div className="mt-auto px-12 pb-7 pt-3 text-[10px] text-slate-400">Generated with SomeGoodSki · {format(new Date(), 'd MMM yyyy')}</div>
-    </div>
-  );
-}
-
-function Header({ data, title, subtitle }: { data: ReportData; title: string; subtitle: string }) {
-  const { dates, resort } = data;
-  return (
-    <div className="relative overflow-hidden bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 px-12 pb-10 pt-9 text-white">
-      <div className="relative">
-        <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/80">❄ {subtitle}</div>
-        <div className="mt-2 text-4xl font-extrabold leading-tight tracking-tight">{title}</div>
-        <div className="mt-2 text-base text-white/90">
-          {resort ? `${resort.name}, ${resort.country}` : ''} · {formatRange(dates)} · {nightsOf(dates)} nights
-        </div>
-      </div>
-    </div>
-  );
-}
+const resortName = (d: ReportData) => d.resort?.name.split(' – ')[0] ?? 'Ski trip';
 
 const flightTitle = (f: FlightOption, leg: 'outbound' | 'return') =>
   `${f.airline || 'Flight'} ${leg === 'outbound' ? `${f.homeCity ? `${f.homeCity} ` : ''}→ ${f.airport}` : `${f.airport} → ${f.homeCity || ''}`}`.trim();
 
 interface PlanItem { label: string; color: string; title: string; lines: (string | undefined | null | false)[]; price: string }
 
-function PlanGrid({ items, cols = 2 }: { items: PlanItem[]; cols?: 2 | 3 }) {
-  return (
-    <div className={cols === 3 ? "grid grid-cols-3 gap-2.5" : "grid grid-cols-2 gap-3"}>
-      {items.map((i) => (
-        <div key={i.label} className="rounded-2xl border border-slate-100 p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
-              <span className="h-2.5 w-2.5 rounded-full" style={{ background: i.color }} /> {i.label}
-            </div>
-            <div className="text-sm font-bold">{i.price}</div>
-          </div>
-          <div className="mt-1.5 text-sm font-semibold">{i.title}</div>
-          {i.lines.filter(Boolean).map((l) => <div key={String(l)} className="text-xs text-slate-500">{l}</div>)}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** The plan as one rider experiences it (their own flights, pass and shop). */
 function planItems(data: ReportData, c: FriendCost | null): PlanItem[] {
-  const { combo, airport, currency } = data;
+  const { combo, currency } = data;
   const m = (n: number) => money(n, currency);
   const out = c ? c.outbound : combo.outbound;
   const ret = c ? c.ret : combo.ret;
@@ -79,7 +38,7 @@ function planItems(data: ReportData, c: FriendCost | null): PlanItem[] {
     {
       label: 'Departure', color: COST_COLORS.flight,
       title: out ? flightTitle(out, 'outbound') : 'Making own way there',
-      lines: [out?.airport === combo.airport ? airport?.name : undefined, out && flightWhen(out)],
+      lines: [out && flightWhen(out)],
       price: out ? m(out.pricePerPerson) : '–',
     },
     {
@@ -112,149 +71,81 @@ function planItems(data: ReportData, c: FriendCost | null): PlanItem[] {
   return items;
 }
 
+/** One row per plan item: what it is, the choice, a short detail line, the price. */
+function PlanBlock({ items, title, foot }: { items: PlanItem[]; title: string; foot?: ReactNode[] }) {
+  return (
+    <Block icon={Wallet} color="#0ea5e9" title={title}
+      cols={[{ label: '', w: '17%' }, { label: 'Choice', w: '38%' }, { label: 'Details', w: '29%' }, { label: 'Price', right: true, w: '16%' }]}
+      rows={items.map((i) => ({
+        key: i.label + i.title,
+        cells: [<span className="font-bold"><Dot color={i.color} />{i.label}</span>, <span className="font-semibold">{i.title}</span>, <Dim>{i.lines.filter(Boolean).join(' · ')}</Dim>, i.price],
+      }))}
+      foot={foot} />
+  );
+}
+
+const budgetText = (c: FriendCost, m: (n: number) => string) =>
+  !c.budget ? null : c.overBy ? <span className="text-rose-600">{m(c.overBy)} over</span> : c.mayExceed ? <span className="text-amber-600">may go over</span> : <span className="text-emerald-600">{m(c.budget - c.total.max)} left</span>;
+
 export function GroupReport({ data }: { data: ReportData }) {
-  const { vacation, combo, costs, friends, currency } = data;
+  const { vacation, combo, costs, friends, currency, dates } = data;
   const m = (n: number) => money(n, currency);
   const mr = (r: Range) => moneyRange(r, currency);
   const total = costs.reduce((s, c) => addRange(s, c.total), range(0));
   return (
-    <Sheet>
-      <Header data={data} title={vacation.name} subtitle="Group price summary" />
-      <div className="space-y-6 px-12 pt-7">
-        <div className="grid grid-cols-3 gap-3">
-          <Kpi label="Riders" value={String(costs.length)} />
-          <Kpi label="Average per person" value={mr(combo.perPerson)} />
-          <Kpi label="Group total" value={mr(total)} />
-        </div>
-        <section data-pdf-block>
-          <SectionTitle>The plan</SectionTitle>
-          <PlanGrid items={planItems(data, null)} />
-        </section>
-        <section data-pdf-block>
-          <SectionTitle>Per rider</SectionTitle>
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
-                <th className="py-2">Rider</th>
-                <th className="py-2 text-right">Flights & bags</th>
-                <th className="py-2 text-right">Transfer & stay</th>
-                <th className="py-2 text-right">Ski pass</th>
-                <th className="py-2 text-right">Rental & lessons</th>
-                <th className="py-2 text-right">Extras</th>
-                <th className="py-2 text-right">Total</th>
-                <th className="py-2 text-right">Budget</th>
-              </tr>
-            </thead>
-            <tbody>
-              {costs.map((c) => {
-                const f = friends.find((x) => x.id === c.friendId)!;
-                return (
-                  <tr key={c.friendId} className="border-b border-slate-100">
-                    <td className="py-2.5"><span className="flex items-center gap-2 font-semibold"><span className="h-3 w-3 rounded-full" style={{ background: f.color }} /> {f.name}</span></td>
-                    <td className="py-2.5 text-right">{m(c.flights + c.luggage)}</td>
-                    <td className="py-2.5 text-right">{m(c.transfer + c.hotel)}</td>
-                    <td className="py-2.5 text-right text-slate-500">{c.skiPass ? m(c.skiPass) : '–'}</td>
-                    <td className="py-2.5 text-right text-slate-500">{c.rental + c.lessons ? m(c.rental + c.lessons) : '–'}</td>
-                    <td className="py-2.5 text-right text-slate-500">{c.expenses.max ? mr(c.expenses) : '–'}</td>
-                    <td className="py-2.5 text-right font-bold">{mr(c.total)}</td>
-                    <td className={`py-2.5 text-right text-xs font-semibold ${c.overBy ? 'text-rose-600' : c.mayExceed ? 'text-amber-600' : 'text-emerald-600'}`}>
-                      {c.budget ? (c.overBy ? `${m(c.overBy)} over` : c.mayExceed ? 'may go over' : `${m(c.budget - c.total.max)} left`) : '–'}
-                    </td>
-                  </tr>
-                );
-              })}
-              <tr>
-                <td className="pt-3 font-bold" colSpan={6}>Total</td>
-                <td className="pt-3 text-right text-base font-extrabold">{mr(total)}</td>
-                <td />
-              </tr>
-            </tbody>
-          </table>
-        </section>
+    <DocSheet legend="">
+      <DocHeader kicker={vacation.name} title={resortName(data)} sub="Group summary" facts={[
+        ['Dates', formatRange(dates)],
+        ['Nights', String(nightsOf(dates))],
+        ['Riders', String(costs.length)],
+        ['Per person', <span className="font-extrabold">{mr(combo.perPerson)}</span>],
+        ['Group', <span className="font-extrabold">{mr(total)}</span>],
+      ]} />
+      <div className="space-y-5">
+        <PlanBlock title="The plan" items={planItems(data, null)} />
+        <Block icon={Users} color="#6366f1" title="Per rider" note={`${costs.length} riders`}
+          cols={[{ label: 'Rider' }, { label: 'Flights', right: true }, { label: 'Stay & transfer', right: true }, { label: 'Pass', right: true }, { label: 'Rental', right: true }, { label: 'Extras', right: true }, { label: 'Budget', right: true }, { label: 'Total', right: true }]}
+          rows={costs.map((c) => {
+            const f = friends.find((x) => x.id === c.friendId)!;
+            return {
+              key: c.friendId,
+              cells: [
+                <span className="font-semibold"><Dot color={f.color} />{f.name}</span>,
+                m(c.flights + c.luggage),
+                m(c.transfer + c.hotel),
+                c.skiPass ? m(c.skiPass) : <Dim>–</Dim>,
+                c.rental + c.lessons ? m(c.rental + c.lessons) : <Dim>–</Dim>,
+                c.expenses.max ? mr(c.expenses) : <Dim>–</Dim>,
+                <span className="text-[10.5px] font-semibold">{budgetText(c, m) ?? <Dim>–</Dim>}</span>,
+                mr(c.total),
+              ],
+            };
+          })}
+          foot={['Group total', '', '', '', '', '', '', mr(total)]} />
       </div>
-    </Sheet>
+    </DocSheet>
   );
 }
 
 export function FriendReport({ data, friendId }: { data: ReportData; friendId: string }) {
-  const { vacation, costs, friends, currency } = data;
+  const { vacation, costs, friends, currency, dates } = data;
   const m = (n: number) => money(n, currency);
   const mr = (r: Range) => moneyRange(r, currency);
   const f = friends.find((x) => x.id === friendId)!;
   const c = costs.find((x) => x.friendId === friendId)!;
-  const rows: [string, Range, string][] = [
-    ['Departure flight', range(c.outbound?.pricePerPerson ?? 0), COST_COLORS.flight],
-    ['Return flight', range(c.ret?.pricePerPerson ?? 0), COST_COLORS.flight],
-    ['Luggage', range(c.luggage), '#38bdf8'],
-    ['Transfer', range(c.transfer), COST_COLORS.transfer],
-    ['Stay', range(c.hotel), COST_COLORS.hotel],
-    [`Ski pass${c.pass ? ` · ${c.pass.name}` : ''}`, range(c.skiPass), COST_COLORS.liftPass],
-    [`Rental${c.quote ? ` · ${c.quote.shop.name}` : ''}`, range(c.rental), '#64748b'],
-    ['Lessons', range(c.lessons), COST_COLORS.extras],
-    ...c.expenseLines.map((l) => [l.expense.name, l.amount, '#fb923c'] as [string, Range, string]),
-  ];
-  const shown = rows.filter(([, v]) => v.max > 0);
-  const barTotal = shown.reduce((s, [, v]) => s + (v.min + v.max) / 2, 0) || 1;
+  const items = planItems(data, c);
+  if (c.luggage) items.splice(2, 0, { label: 'Luggage', color: '#38bdf8', title: 'Bags', lines: [], price: m(c.luggage) });
+  for (const l of c.expenseLines) if (l.amount.max > 0) items.push({ label: 'Expense', color: '#fb923c', title: l.expense.name, lines: [l.expense.split === 'shared' ? 'shared' : ''], price: mr(l.amount) });
   return (
-    <Sheet>
-      <Header data={data} title={`${f.name}’s ski trip`} subtitle={vacation.name} />
-      <div className="space-y-6 px-12 pt-7">
-        <div className="flex items-end justify-between rounded-3xl bg-gradient-to-br from-sky-50 to-indigo-50 px-6 py-5">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-sky-600">Your total</div>
-            <div className="mt-2 text-5xl font-extrabold leading-none tracking-tight">{mr(c.total)}</div>
-            <div className="mt-3 text-sm text-slate-500">{nightsOf(data.dates)} nights · {skiDaysOf(data.dates)} ski days</div>
-          </div>
-          {c.budget > 0 && (
-            <div className="text-right">
-              <div className="text-xs text-slate-500">Your budget {m(c.budget)}</div>
-              <div className={`text-lg font-bold ${c.overBy ? 'text-rose-600' : c.mayExceed ? 'text-amber-600' : 'text-emerald-600'}`}>
-                {c.overBy ? `${m(c.overBy)} over` : c.mayExceed ? 'might go over' : `${m(c.budget - c.total.max)} to spare`}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <section data-pdf-block>
-          <SectionTitle>Your breakdown</SectionTitle>
-          <div className="mb-4 flex h-3 overflow-hidden rounded-full">
-            {shown.map(([label, v, color]) => <div key={label} style={{ width: `${(((v.min + v.max) / 2) / barTotal) * 100}%`, background: color }} />)}
-          </div>
-          <table className="w-full text-sm">
-            <tbody>
-              {shown.map(([label, v, color]) => (
-                <tr key={label} className="border-b border-slate-100">
-                  <td className="py-1.5"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} /> {label}</span></td>
-                  <td className="py-1.5 text-right font-semibold">{mr(v)}</td>
-                </tr>
-              ))}
-              <tr>
-                <td className="pt-3 font-bold">Total</td>
-                <td className="pt-3 text-right text-lg font-extrabold">{mr(c.total)}</td>
-              </tr>
-            </tbody>
-          </table>
-          {c.total.max !== c.total.min && <p className="mt-2 text-xs text-slate-400">Ranges are estimates (e.g. food); the final amount will land in between.</p>}
-        </section>
-
-        <section data-pdf-block>
-          <SectionTitle>Trip details</SectionTitle>
-          <PlanGrid items={planItems(data, c)} cols={3} />
-        </section>
-      </div>
-    </Sheet>
+    <DocSheet legend={c.total.max !== c.total.min ? 'Ranges are estimates' : ''}>
+      <DocHeader kicker={vacation.name} title={`${f.name}’s trip`} sub={data.resort ? `${resortName(data)}, ${data.resort.country}` : undefined} facts={[
+        ['Dates', formatRange(dates)],
+        ['Nights', String(nightsOf(dates))],
+        ['Ski days', String(skiDaysOf(dates))],
+        ['Total', <span className="font-extrabold">{mr(c.total)}</span>],
+        ...(c.budget ? [['Budget', <>{m(c.budget)} · {budgetText(c, m)}</>] as [string, ReactNode]] : []),
+      ]} />
+      <PlanBlock title="Your trip" items={items} foot={['Total', '', '', mr(c.total)]} />
+    </DocSheet>
   );
-}
-
-function Kpi({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-slate-50 p-4">
-      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</div>
-      <div className="mt-1 text-xl font-extrabold">{value}</div>
-    </div>
-  );
-}
-
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return <div className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-sky-600">{children}</div>;
 }
