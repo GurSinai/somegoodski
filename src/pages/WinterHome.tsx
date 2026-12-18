@@ -54,33 +54,9 @@ export default function WinterHome() {
         </div>
       </div>
 
-      {/* Steps */}
-      <div className="mb-10 grid grid-cols-3 gap-2 md:mb-12 md:gap-4">
-        {steps.map(({ n, to, icon: Icon, title, text, done }) => {
-          const inner = (
-            <>
-              <div className="flex items-center justify-between">
-                <span className={cx('flex h-8 w-8 items-center justify-center rounded-xl md:h-10 md:w-10 md:rounded-2xl', done ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600')}>
-                  {done ? <Check size={18} /> : <Icon size={18} />}
-                </span>
-                <span className="hidden text-xs font-bold text-slate-300 md:inline">STEP {n}</span>
-              </div>
-              <div className="mt-3 text-sm font-bold md:mt-4 md:text-lg">{title}</div>
-              <div className="text-[11px] leading-snug text-slate-500 md:text-sm">{text}</div>
-            </>
-          );
-          return to.startsWith('#') ? (
-            <a key={n} href={to} onClick={(e) => { e.preventDefault(); document.getElementById('vacations')?.scrollIntoView({ behavior: 'smooth' }); }} className="card p-3 transition hover:-translate-y-0.5 hover:shadow-lift md:p-5">{inner}</a>
-          ) : (
-            <Link key={n} to={to} className="card p-3 transition hover:-translate-y-0.5 hover:shadow-lift md:p-5">{inner}</Link>
-          );
-        })}
-      </div>
-
       {/* Vacations */}
       <div id="vacations" className="mb-5 flex flex-wrap items-end justify-between gap-3 scroll-mt-24">
         <div>
-          <div className="eyebrow mb-1">Step 3</div>
           <h2 className="text-2xl font-extrabold">Vacations</h2>
           <p className="text-sm text-slate-500">Each vacation has its own dates and crew, and shares this winter’s people and availability.</p>
         </div>
@@ -107,6 +83,29 @@ export default function WinterHome() {
           {vacations.map((v) => <VacationCard key={v.id} winter={winter} vacation={v} />)}
         </div>
       )}
+
+      {/* Steps */}
+      <div className="mt-10 grid grid-cols-3 gap-2 md:mt-12 md:gap-4">
+        {steps.map(({ n, to, icon: Icon, title, text, done }) => {
+          const inner = (
+            <>
+              <div className="flex items-center justify-between">
+                <span className={cx('flex h-8 w-8 items-center justify-center rounded-xl md:h-10 md:w-10 md:rounded-2xl', done ? 'bg-emerald-50 text-emerald-600' : 'bg-sky-50 text-sky-600')}>
+                  {done ? <Check size={18} /> : <Icon size={18} />}
+                </span>
+                <span className="hidden text-xs font-bold text-slate-300 md:inline">STEP {n}</span>
+              </div>
+              <div className="mt-3 text-sm font-bold md:mt-4 md:text-lg">{title}</div>
+              <div className="text-[11px] leading-snug text-slate-500 md:text-sm">{text}</div>
+            </>
+          );
+          return to.startsWith('#') ? (
+            <a key={n} href={to} onClick={(e) => { e.preventDefault(); document.getElementById('vacations')?.scrollIntoView({ behavior: 'smooth' }); }} className="card p-3 transition hover:-translate-y-0.5 hover:shadow-lift md:p-5">{inner}</a>
+          ) : (
+            <Link key={n} to={to} className="card p-3 transition hover:-translate-y-0.5 hover:shadow-lift md:p-5">{inner}</Link>
+          );
+        })}
+      </div>
 
       {/* Season settings */}
       <div className="mt-14 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-6">
