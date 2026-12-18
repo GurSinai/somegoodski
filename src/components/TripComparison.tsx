@@ -1,5 +1,5 @@
 import { AlertTriangle, ArrowDownUp, Check, ClipboardList, Columns3, ExternalLink, LayoutGrid, Pin, Rows3, Trophy, X } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { buildCombos, withinEveryonesBudget, type Combo } from '../lib/combinations';
 import { nightsOf, flightWhen } from '../lib/dates';
@@ -15,6 +15,23 @@ type SortKey = 'total' | 'flight' | 'hotel' | 'walk' | 'drive' | 'outDate' | 're
 /** A flight's take-off as a sortable number; flights without a date go last. */
 const takeOff = (f: FlightOption | null) => (f?.date ? Date.parse(`${f.date}T${f.departTime || '00:00'}`) : Number.MAX_SAFE_INTEGER);
 type View = 'table' | 'cards';
+
+/** State kept on this device across reloads (e.g. pins), one copy per key. */
+function useSaved<T>(key: string, initial: T): [T, (update: T | ((prev: T) => T)) => void] {
+  const read = () => {
+    try { const raw = localStorage.getItem(key); return raw ? (JSON.parse(raw) as T) : initial; } catch { return initial; }
+  };
+  const [value, setValue] = useState<T>(read);
+  // another trip shown in the same component: load its own copy
+  useEffect(() => setValue(read()), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (update: T | ((prev: T) => T)) =>
+    setValue((prev) => {
+      const next = typeof update === 'function' ? (update as (p: T) => T)(prev) : update;
+      try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage full or blocked: keep it for this visit */ }
+      return next;
+    });
+  return [value, set];
+}
 
 /** Options the user pinned: only combinations that include them are shown. */
 type Fixed = { outbound?: string; ret?: string; transfer?: string; hotel?: string };
@@ -51,8 +68,13 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
   const [skiInOut, setSkiInOut] = useState(false);
   const [inBudget, setInBudget] = useState(false);
   const [hideIncomplete, setHideIncomplete] = useState(false);
-  const [pinned, setPinned] = useState<string[]>([]); // whole combinations, side by side
-  const [fixed, setFixed] = useState<Fixed>({});
+  const [pinned, setPinned] = useSaved<string[]>(`somegoodski-compare-${trip.id}`, []); // whole combinations, side by side
+  const [savedFixed, setFixed] = useSaved<Fixed>(`somegoodski-pins-${trip.id}`, {});
+  // ignore pins on options that have since been deleted
+  const fixed = useMemo<Fixed>(() => {
+    const ids = new Set([...trip.flights, ...trip.transfers, ...trip.hotels].map((o) => o.id));
+    return Object.fromEntries(Object.entries(savedFixed).filter(([, id]) => id && ids.has(id)));
+  }, [savedFixed, trip]);
   const [focusId, setFocusId] = useState<string | null>(trip.selectedComboId);
 
   const m = (n: number) => money(n, currency);
