@@ -15,6 +15,7 @@ import { fileSafe } from '../lib/pdf';
 import { cheapestCombo, selectedCombo, vacationPlan } from '../lib/plan';
 import { cx, money, moneyRange, uid } from '../lib/util';
 import { useActiveWinter, useConverter, useStore, useTripsOf, useVacation, useVacationPeople, useWinterFriends, vacationDates } from '../store/useStore';
+import { BAG_LABEL, BagStepper, useBags } from '../components/Bags';
 import FriendDrawer from '../components/FriendDrawer';
 import VacationTabs from '../components/VacationTabs';
 import type { LuggageItem, Trip, Vacation, VacationPerson, Winter, WinterFriend } from '../types';
@@ -416,32 +417,12 @@ function ExportPanel({ winter, vacation, trips, friends }: { winter: Winter; vac
 }
 
 
-const BAG_LABEL = { trolley: '🧳 Trolley', checked: '🛄 Checked bag' } as const;
-
 /** Who carries which bags. Bag prices come from each flight; no bags = backpack only. */
 function Luggage({ vacation, friends }: { vacation: Vacation; friends: WinterFriend[] }) {
-  const setLuggage = useStore((s) => s.setLuggage);
   const going = friends.filter((f) => vacation.attendeeIds.includes(f.id));
-  const bags = vacation.luggage;
-  // updates read the latest luggage so quick successive taps build on each other
-  const update = (fn: (current: LuggageItem[]) => LuggageItem[]) =>
-    setLuggage(vacation.id, fn(useStore.getState().vacations.find((v) => v.id === vacation.id)?.luggage ?? []));
-  const personal = (friendId: string, type: LuggageItem['type']) => bags.filter((b) => !b.shared && b.type === type && b.friendIds[0] === friendId);
-  const shared = bags.filter((b) => b.shared);
-  const inShared = (friendId: string) => shared.some((b) => b.friendIds.includes(friendId));
-
-  const counter = (f: WinterFriend, type: LuggageItem['type']) => {
-    const n = personal(f.id, type).length;
-    return (
-      <div className="flex items-center gap-1 rounded-full bg-slate-100/80 p-0.5">
-        <button className="h-6 w-6 rounded-full text-sm font-bold text-slate-500 hover:bg-white disabled:opacity-30" disabled={!n}
-          onClick={() => { const last = personal(f.id, type).slice(-1)[0]; if (last) update((cur) => cur.filter((b) => b.id !== last.id)); }}>−</button>
-        <span className={cx('w-5 text-center text-sm font-bold', n ? 'text-slate-900' : 'text-slate-300')}>{n}</span>
-        <button className="h-6 w-6 rounded-full text-sm font-bold text-slate-500 hover:bg-white"
-          onClick={() => update((cur) => [...cur, { id: uid(), type, friendIds: [f.id] }])}>+</button>
-      </div>
-    );
-  };
+  const b = useBags(vacation);
+  const { shared, update, personal, inShared } = b;
+  const counter = (f: WinterFriend, type: LuggageItem['type']) => <BagStepper bags={b} friendId={f.id} type={type} />;
 
   return (
     <section className="card p-6">

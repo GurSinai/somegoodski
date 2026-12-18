@@ -12,7 +12,8 @@ import { fileSafe } from '../lib/pdf';
 import { vacationPlan } from '../lib/plan';
 import { addRange, cx, money, moneyRange, range } from '../lib/util';
 import { pricedTrip, useActiveWinter, useConverter, useStore, useTripsOf, useVacation, useVacationPeople } from '../store/useStore';
-import type { FlightOption, PricedTrip, Range, WinterFriend } from '../types';
+import type { FlightOption, PricedTrip, Range, Vacation, WinterFriend } from '../types';
+import { BagStepper, useBags } from '../components/Bags';
 
 /** The chosen plan at a glance: everything to book for the planner, and each rider's own view. */
 export default function VacationSummary() {
@@ -113,7 +114,7 @@ export default function VacationSummary() {
           exporter={exporter}
         />
       ) : (
-        <PlannerView combo={plan.combo} trip={pt} friends={going} onRider={show} />
+        <PlannerView combo={plan.combo} trip={pt} vacation={vacation} friends={going} onRider={show} />
       )}
     </div>
   );
@@ -130,7 +131,8 @@ interface BookItem {
   riders: string[];
 }
 
-function PlannerView({ combo, trip, friends, onRider }: { combo: Combo; trip: PricedTrip; friends: WinterFriend[]; onRider: (id: string) => void }) {
+function PlannerView({ combo, trip, vacation, friends, onRider }: { combo: Combo; trip: PricedTrip; vacation: Vacation; friends: WinterFriend[]; onRider: (id: string) => void }) {
+  const bags = useBags(vacation);
   const currency = useStore((s) => s.settings.currency);
   const m = (n: number) => money(n, currency);
   const mr = (r: Range) => moneyRange(r, currency);
@@ -198,12 +200,16 @@ function PlannerView({ combo, trip, friends, onRider }: { combo: Combo; trip: Pr
       </section>
 
       <section className="card overflow-hidden">
-        <h2 className="px-6 pb-2 pt-5 text-lg font-extrabold">Per rider</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-6 pb-2 pt-5">
+          <h2 className="text-lg font-extrabold">Per rider</h2>
+          <span className="text-xs text-slate-500">Set each rider’s bags here; prices come from their flights.</span>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-slate-50/80 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-6 py-2.5">Rider</th>
+                <th className="px-3 py-2.5">Bags</th>
                 <th className="px-3 py-2.5 text-right">Travel & stay</th>
                 <th className="px-3 py-2.5 text-right">Skiing</th>
                 <th className="px-3 py-2.5 text-right">Extras</th>
@@ -218,6 +224,15 @@ function PlannerView({ combo, trip, friends, onRider }: { combo: Combo; trip: Pr
                 return (
                   <tr key={c.friendId} className="cursor-pointer hover:bg-slate-50/70" onClick={() => onRider(f.id)}>
                     <td className="px-6 py-3"><span className="flex items-center gap-2 font-semibold"><Avatar name={f.name} color={f.color} size={26} /> {f.name}</span></td>
+                    <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-1.5">
+                        <BagStepper bags={bags} friendId={f.id} type="trolley" icon />
+                        <BagStepper bags={bags} friendId={f.id} type="checked" icon />
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-400">
+                        {c.luggage ? `${m(c.luggage)} both ways` : '🎒 backpack only'}{bags.inShared(f.id) ? ' · incl. shared bag' : ''}
+                      </div>
+                    </td>
                     <td className="px-3 py-3 text-right">{m(c.flights + c.luggage + c.transfer + c.hotel)}</td>
                     <td className="px-3 py-3 text-right">{m(c.skiPass + c.rental + c.lessons)}</td>
                     <td className="px-3 py-3 text-right text-slate-500">{c.expenses.max ? mr(c.expenses) : '–'}</td>
