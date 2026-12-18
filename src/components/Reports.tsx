@@ -20,7 +20,7 @@ export interface ReportData {
 }
 
 /** Fixed-width A4 sheet. Kept free of app chrome so it rasterizes cleanly. */
-function Sheet({ children }: { children: ReactNode }) {
+export function Sheet({ children }: { children: ReactNode }) {
   return (
     <div style={{ width: 794, minHeight: 1123, fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif' }} className="flex flex-col bg-white text-slate-800">
       {children}
@@ -254,6 +254,6 @@ function Kpi({ label, value }: { label: string; value: string }) {
   );
 }
 
-function SectionTitle({ children }: { children: ReactNode }) {
+export function SectionTitle({ children }: { children: ReactNode }) {
   return <div className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-sky-600">{children}</div>;
 }

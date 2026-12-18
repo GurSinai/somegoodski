@@ -1,7 +1,8 @@
-import { BedDouble, Bus, ChevronRight, ClipboardList, ExternalLink, Plane, Receipt, Scale, Shirt, Star, Ticket, Trash2, Trophy } from 'lucide-react';
+import { BedDouble, Bus, ChevronRight, ClipboardList, ExternalLink, FileDown, Plane, Receipt, Scale, Shirt, Star, Ticket, Trash2, Trophy } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import OptionDrawer, { type AnyOption, type OptionKind } from '../components/OptionForms';
+import { SectionExportDrawer, type ExportSection } from '../components/SectionReports';
 import TripComparison from '../components/TripComparison';
 import { ExpensesTab, FlightsTab, HotelsTab, PassesTab, RentalTab, TransfersTab } from '../components/TripTabs';
 import { Badge, Button, DateRangeFields, Mountains } from '../components/ui';
@@ -27,6 +28,8 @@ export default function TripPage() {
   const removeTrip = useStore((s) => s.removeTrip);
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>(() => (trip && trip.flights.length ? 'compare' : 'flights'));
+  const [exporting, setExporting] = useState(false);
+  const currency = useStore((s) => s.settings.currency);
   const [editing, setEditing] = useState<{ kind: OptionKind; option: AnyOption; isNew: boolean } | null>(null);
 
   if (!trip || !vacation || trip.vacationId !== vacation.id) {
@@ -118,9 +121,17 @@ export default function TripPage() {
             <Button variant="accent" size="sm"><ClipboardList size={14} /> Vacation summary →</Button>
           </Link>
         )}
+        <Button size="sm" onClick={() => setExporting(true)}><FileDown size={14} /> PDF</Button>
         {!trip.dates && <Badge color="amber">Set this trip’s dates to price per-night and per-day items</Badge>}
       </div>
 
+      {exporting && (
+        <SectionExportDrawer
+          data={{ trip: pt, vacation, resort, airports, friends: going, currency }}
+          initial={tab === 'compare' ? 'airports' : (tab as ExportSection)}
+          onClose={() => setExporting(false)}
+        />
+      )}
       {tab === 'flights' && <FlightsTab {...tabProps} />}
       {tab === 'transfers' && <TransfersTab {...tabProps} />}
       {tab === 'hotels' && <HotelsTab {...tabProps} />}

@@ -23,7 +23,8 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
 
   const [view, setView] = useState<View>('table');
   const [sort, setSort] = useState<SortKey>('total');
-  const [airport, setAirport] = useState('');
+  const [airport, setAirport] = useState(''); // landing at
+  const [leaveAirport, setLeaveAirport] = useState(''); // flying home from
   const [maxPP, setMaxPP] = useState(0);
   const [stayType, setStayType] = useState('');
   const [skiInOut, setSkiInOut] = useState(false);
@@ -39,7 +40,7 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
 
   const combos = useMemo(() => {
     const list = all
-      .filter((c) => !airport || c.airport === airport)
+      .filter((c) => (!airport || c.airport === airport) && (!leaveAirport || c.leaveAirport === leaveAirport))
       .filter((c) => !maxPP || c.perPerson.min <= maxPP)
       .filter((c) => !stayType || c.hotel?.type === stayType)
       .filter((c) => !skiInOut || c.hotel?.skiInOut)
@@ -53,7 +54,7 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
               : c.perPerson.min;
     return list.sort((a, b) => key(a) - key(b) || a.perPerson.min - b.perPerson.min);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, airport, maxPP, stayType, skiInOut, hideIncomplete, inBudget, sort]);
+  }, [all, airport, leaveAirport, maxPP, stayType, skiInOut, hideIncomplete, inBudget, sort]);
 
   if (all.length === 0) {
     return (
@@ -68,7 +69,9 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
   const focus = all.find((c) => c.id === focusId) ?? null;
   const pinnedCombos = pinned.map((id) => all.find((c) => c.id === id)).filter(Boolean) as Combo[];
   const togglePin = (id: string) => setPinned((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length >= 3 ? p : [...p, id]));
-  const airportsUsed = [...new Set(all.map((c) => c.airport))];
+  const airportsUsed = [...new Set(all.flatMap((c) => [c.airport, c.leaveAirport]))];
+  const landings = [...new Set(all.map((c) => c.airport))];
+  const leavings = [...new Set(all.map((c) => c.leaveAirport))];
   const hasRanges = all.some((c) => c.groupTotal.max !== c.groupTotal.min);
 
   return (
@@ -83,9 +86,13 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
 
       {/* Filters */}
       <div className="card flex flex-wrap items-center gap-3 p-3">
-        <select className="input w-auto py-1.5" value={airport} onChange={(e) => setAirport(e.target.value)}>
-          <option value="">All airports</option>
-          {airportsUsed.map((a) => <option key={a}>{a}</option>)}
+        <select className={cx('input w-auto py-1.5', airport && 'border-sky-300 bg-sky-50/60 font-semibold text-sky-800')} value={airport} onChange={(e) => setAirport(e.target.value)} aria-label="Departure lands at">
+          <option value="">🛫 Any arrival airport</option>
+          {landings.map((a) => <option key={a} value={a}>🛫 Land at {a}</option>)}
+        </select>
+        <select className={cx('input w-auto py-1.5', leaveAirport && 'border-sky-300 bg-sky-50/60 font-semibold text-sky-800')} value={leaveAirport} onChange={(e) => setLeaveAirport(e.target.value)} aria-label="Return leaves from">
+          <option value="">🛬 Any return airport</option>
+          {leavings.map((a) => <option key={a} value={a}>🛬 Fly home from {a}</option>)}
         </select>
         <select className="input w-auto py-1.5" value={stayType} onChange={(e) => setStayType(e.target.value)}>
           <option value="">Any stay</option>
