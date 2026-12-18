@@ -31,17 +31,21 @@ export function FlightsTab({ trip, friends, edit }: TabProps) {
   const m = (n: number) => money(n, currency);
   const resortAirports = resort?.airports ?? [];
 
+  // new flights start from the home airport used last
+  const home = [...trip.flights].reverse().find((f) => f.homeCity)?.homeCity ?? '';
+  const addFlight = () => edit('flights', blankFlight('', 'outbound', ec, home, trip.dates?.start), true);
+
   const column = (leg: Leg) => {
     const list = trip.flights.filter((f) => f.direction === leg);
-    // new flights start from the home airport used last
-    const home = [...list, ...trip.flights].reverse().find((f) => f.homeCity)?.homeCity ?? '';
+    const used = resortAirports.filter((ra) => list.some((f) => f.airport === ra.iata));
     return (
       <div>
         <h3 className="mb-3 flex items-center gap-2 text-lg font-bold">
           {leg === 'outbound' ? '🛫 Departure' : '🛬 Return'} <span className="text-sm font-medium text-slate-400">{list.length}</span>
         </h3>
         <div className="space-y-5">
-          {resortAirports.map((ra) => (
+          {!used.length && <p className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-400">No {leg === 'outbound' ? 'departures' : 'returns'} yet.</p>}
+          {used.map((ra) => (
             <div key={ra.iata}>
               <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
                 <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">{ra.iata}</span>
@@ -57,7 +61,6 @@ export function FlightsTab({ trip, friends, edit }: TabProps) {
                     priceSub={`🎒 one way${f.trolleyPrice ? ` · 🧳 +${m(f.trolleyPrice)}` : ''}${f.checkedPrice ? ` · 🛄 +${m(f.checkedPrice)}` : ''}`}
                   />
                 ))}
-                <AddTile compact onClick={() => edit('flights', blankFlight(ra.iata, leg, ec, home, leg === 'outbound' ? trip.dates?.start : trip.dates?.end), true)} label={`Add ${leg === 'outbound' ? 'departure' : 'return'} via ${ra.iata}`} />
               </div>
             </div>
           ))}
@@ -86,6 +89,7 @@ export function FlightsTab({ trip, friends, edit }: TabProps) {
   return (
     <div className="space-y-8">
       {resortAirports.length === 0 && <div className="card p-6 text-center text-sm text-slate-500">This resort has no airports yet. Add them on the resort page.</div>}
+      {resortAirports.length > 0 && <AddTile compact onClick={addFlight} label="Add flight" />}
       <div className="grid gap-8 lg:grid-cols-2">
         {column('outbound')}
         {column('return')}

@@ -52,8 +52,30 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
   const resort = useStore((s) => s.resorts.find((r) => r.id === trip.resortId));
   const airports = useStore((s) => s.airports);
   const [draft, setDraft] = useState<AnyOption>(option);
+  const endsOf = (o: AnyOption) => {
+    const f = o as FlightOption;
+    return f.direction === 'return' ? { from: f.airport, to: f.homeCity } : { from: f.homeCity, to: f.airport };
+  };
+  const [ends, setEndsState] = useState(() => endsOf(option));
+  const [lastEnd, setLastEnd] = useState<'from' | 'to'>('to');
+  const resortCodes = (resort?.airports ?? []).map((a) => a.iata);
+  const clean = (v: string) => v.trim().toUpperCase();
 
-  useEffect(() => setDraft(option), [option]);
+  useEffect(() => { setDraft(option); setEndsState(endsOf(option)); }, [option]);
+
+  /** A flight to one of the resort's airports is a departure; from one, a return. */
+  const setEnds = (next: { from: string; to: string }) => {
+    setEndsState(next);
+    const from = clean(next.from), to = clean(next.to);
+    const direction: Leg = resortCodes.includes(to) ? 'outbound' : resortCodes.includes(from) ? 'return' : (draft as FlightOption).direction;
+    const airport = direction === 'outbound' ? (resortCodes.includes(to) ? to : '') : (resortCodes.includes(from) ? from : '');
+    const homeCity = direction === 'outbound' ? from : to;
+    const f = draft as FlightOption;
+    // move the default date along with the direction
+    const date = f.date === trip.dates?.start && direction === 'return' ? trip.dates?.end
+      : f.date === trip.dates?.end && direction === 'outbound' ? trip.dates?.start : f.date;
+    set({ direction, airport, homeCity, date } as Partial<FlightOption>);
+  };
 
   const set = (patch: Partial<AnyOption>) => setDraft((d) => ({ ...d, ...patch }) as AnyOption);
   const currency = draft.currency; // prices in this form are entered in the option's own currency
@@ -87,7 +109,7 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
     <Drawer
       open
       onClose={onClose}
-      title={`${isNew ? 'Add' : 'Edit'} ${kind === 'flights' ? ((draft as FlightOption).direction === 'outbound' ? 'departure flight' : 'return flight') : TITLES[kind]}`}
+      title={`${isNew ? 'Add' : 'Edit'} ${kind === 'flights' ? (!(draft as FlightOption).airport ? 'flight' : (draft as FlightOption).direction === 'outbound' ? 'departure flight' : 'return flight') : TITLES[kind]}`}
       footer={
         <>
           {!isNew && (
@@ -122,21 +144,47 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
         const out = f.direction === 'outbound';
         return (
           <>
-            <Segmented
-              value={f.direction}
-              onChange={(direction) => set({ direction })}
-              options={[{ value: 'outbound', label: '🛫 Departure' }, { value: 'return', label: '🛬 Return' }]}
-            />
-            <Field label="Airline"><input className="input" autoFocus value={f.airline} onChange={(e) => set({ airline: e.target.value })} placeholder="e.g. EasyJet" /></Field>
+            <Field label="Airline"><input className="input" autoFocus={!isNew} value={f.airline} onChange={(e) => set({ airline: e.target.value })} placeholder="e.g. EasyJet" /></Field>
             {(() => {
-              const home = (label: string) => (
-                <Field label={label}>
-                  <input className="input max-w-[11rem] uppercase" value={f.homeCity} onChange={(e) => set({ homeCity: e.target.value.toUpperCase() })} placeholder="e.g. TLV" />
+              const field = (end: 'from' | 'to') => (
+                <Field label={end === 'from' ? 'From' : 'To'}>
+                  <input
+                    className="input uppercase"
+                    list="flight-airports"
+                    autoFocus={isNew && end === (ends.from ? 'to' : 'from')}
+                    value={ends[end]}
+                    onFocus={() => setLastEnd(end)}
+                    onChange={(e) => setEnds({ ...ends, [end]: e.target.value })}
+                    placeholder={end === 'from' ? 'e.g. TLV' : 'e.g. GVA'}
+                  />
                 </Field>
               );
-              return out
-                ? <>{home('From')}{airportPicker(f.airport, 'To')}</>
-                : <>{airportPicker(f.airport, 'From')}{home('To')}</>;
+              const known = resortCodes.includes(clean(ends.from)) || resortCodes.includes(clean(ends.to));
+              return (
+                <>
+                  <div className="grid grid-cols-2 gap-3">{field('from')}{field('to')}</div>
+                  <datalist id="flight-airports">
+                    {(resort?.airports ?? []).map((a) => <option key={a.iata} value={a.iata}>{airports.find((x) => x.iata === a.iata)?.city}</option>)}
+                  </datalist>
+                  <div className="-mt-1">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(resort?.airports ?? []).map((a) => (
+                        <button key={a.iata} type="button" onClick={() => setEnds({ ...ends, [lastEnd]: a.iata })}
+                          className={cx('rounded-full border px-2.5 py-1 text-xs font-semibold transition', f.airport === a.iata ? 'border-sky-400 bg-sky-50 text-sky-800' : 'border-slate-200 text-slate-500 hover:border-slate-300')}>
+                          {a.iata} <span className="font-normal text-slate-400">{airports.find((x) => x.iata === a.iata)?.city}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <p className={cx('mt-2 text-xs', f.airport ? 'font-semibold text-sky-700' : 'text-slate-400')}>
+                      {f.airport
+                        ? `${out ? '🛫 Departure: lands at' : '🛬 Return: leaves from'} ${f.airport}${airports.find((x) => x.iata === f.airport) ? `, ${airports.find((x) => x.iata === f.airport)!.city}` : ''}`
+                        : ends.from && ends.to && !known
+                          ? 'One end has to be one of this resort’s airports (tap one above). Add others on the resort page.'
+                          : 'Tap one of this resort’s airports, or type a code. Flying to it is a departure; from it, a return.'}
+                    </p>
+                  </div>
+                </>
+              );
             })()}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
               <div className="col-span-2 sm:col-span-1"><Field label="Date"><input type="date" className="input px-2.5" value={f.date ?? ''} onChange={(e) => set({ date: e.target.value || undefined })} /></Field></div>
