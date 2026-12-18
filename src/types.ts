@@ -140,6 +140,18 @@ export interface Resort {
 
 export type Leg = 'outbound' | 'return';
 
+/**
+ * A trip's route. Home side: where you leave from and come back to (pre-fills flights).
+ * Resort side: where you land and fly home from; set, only flights via them are combined,
+ * and different ones mean a transfer at each end. '' = not decided (any airport).
+ */
+export interface TripRoute {
+  homeOut: string;
+  landAt: string;
+  leaveFrom: string;
+  homeBack: string;
+}
+
 /** One direction of a flight. */
 export interface FlightOption {
   id: string;
@@ -147,7 +159,10 @@ export interface FlightOption {
   airport: string; // IATA of the resort-side airport (arrival for outbound, departure for return)
   airline: string;
   homeCity: string; // the other end, e.g. "TLV"
-  when: string; // free text, e.g. "Sat 9 Jan 06:10 → 09:45"
+  date?: ISODate; // take-off day
+  departTime?: string; // "06:10" local time
+  arriveTime?: string; // "09:45"; earlier than take-off = the next day
+  when: string; // older flights: free text, e.g. "Sat 9 Jan 06:10 → 09:45"
   currency: Currency; // of every price on this option (same for all options below)
   pricePerPerson: number; // with a backpack only
   trolleyPrice: number; // per trolley
@@ -165,7 +180,8 @@ export interface TransferOption {
   provider: string;
   pricing: 'per-person' | 'per-vehicle';
   currency: Currency;
-  price: number; // round trip
+  price: number; // round trip, or one way when `oneWay`
+  oneWay?: boolean;
   vehicleCapacity: number; // seats per vehicle: splits per-vehicle prices and gas
   gas?: GasEstimate; // rental cars: fuel on top of the rental price
   link: string;
@@ -268,6 +284,7 @@ export interface Trip {
   resortId: string;
   name: string;
   dates: DateRange | null; // prices change with the dates, so every trip has its own
+  route?: TripRoute;
   flights: FlightOption[];
   transfers: TransferOption[];
   hotels: HotelOption[];

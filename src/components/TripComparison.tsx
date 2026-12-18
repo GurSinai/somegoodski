@@ -2,8 +2,8 @@ import { AlertTriangle, ArrowDownUp, Check, ClipboardList, ExternalLink, LayoutG
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { buildCombos, withinEveryonesBudget, type Combo } from '../lib/combinations';
-import { nightsOf } from '../lib/dates';
-import { STAY_TYPES, liftLabel, liftRank, stayLabel, transferLabel } from '../lib/labels';
+import { nightsOf, flightWhen } from '../lib/dates';
+import { STAY_TYPES, liftLabel, liftRank, stayLabel, transferLabel, comboTransferLabel, comboVia } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
 import { useStore } from '../store/useStore';
 import type { FlightOption, PricedTrip, Vacation, WinterFriend } from '../types';
@@ -127,7 +127,7 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
                       <span className="font-bold">{c.hotel?.name || 'No hotel'}</span>
                       <button onClick={() => togglePin(c.id)} className="text-slate-400 hover:text-slate-700"><X size={14} /></button>
                     </div>
-                    <div className="text-xs font-normal text-slate-500">via {c.airport}</div>
+                    <div className="text-xs font-normal text-slate-500">via {comboVia(c)}</div>
                   </th>
                 ))}
               </tr>
@@ -136,7 +136,7 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
               {([
                 ['Departure', (c: Combo) => `${flightName(c.outbound)}${c.outbound ? ` · ${m(c.outbound.pricePerPerson)}` : ''}`],
                 ['Return', (c: Combo) => `${flightName(c.ret)}${c.ret ? ` · ${m(c.ret.pricePerPerson)}` : ''}`],
-                ['Transfer', (c: Combo) => (c.transfer ? `${transferLabel(c.transfer.type)} · ${m(c.parts.transfer)}` : '—')],
+                ['Transfer', (c: Combo) => (c.transfer || c.transferBack ? `${comboTransferLabel(c)} · ${m(c.parts.transfer)}` : '—')],
                 ['Drive time', (c: Combo) => `${drive(c.airport)} min`],
                 ['Hotel', (c: Combo) => (c.hotel ? m(c.parts.hotel) : '—')],
                 ['Stay', (c: Combo) => (c.hotel ? `${stayLabel(c.hotel.type)}${c.hotel.rating ? ` ${'★'.repeat(c.hotel.rating)}` : ''}` : '—')],
@@ -191,9 +191,9 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
                     <td className="px-4 py-3"><LegCell f={c.outbound} m={m} /></td>
                     <td className="px-3 py-3"><LegCell f={c.ret} m={m} /></td>
                     <td className="px-3 py-3">
-                      {c.transfer ? (
-                        <><div>{transferLabel(c.transfer.type)}</div><div className="text-xs text-slate-500">{m(c.parts.transfer)} · {drive(c.airport)} min</div></>
-                      ) : <Badge color="amber"><AlertTriangle size={11} /> none from {c.airport}</Badge>}
+                      {c.transfer && (c.leaveAirport === c.airport || c.transferBack) ? (
+                        <><div>{comboTransferLabel(c)}</div><div className="text-xs text-slate-500">{m(c.parts.transfer)} · {drive(c.airport)} min</div></>
+                      ) : <Badge color="amber"><AlertTriangle size={11} /> none {c.transfer ? `to ${c.leaveAirport}` : `from ${c.airport}`}</Badge>}
                     </td>
                     <td className="px-3 py-3">
                       {c.hotel ? (
@@ -233,7 +233,7 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
               <div className="flex items-start justify-between">
                 <div>
                   <div className="font-bold">{c.hotel?.name || 'No hotel yet'}</div>
-                  <div className="text-xs text-slate-500">via {c.airport} · {drive(c.airport)} min drive</div>
+                  <div className="text-xs text-slate-500">via {comboVia(c)} · {drive(c.airport)} min drive</div>
                 </div>
                 <button onClick={(e) => { e.stopPropagation(); togglePin(c.id); }} className={pinned.includes(c.id) ? 'text-sky-600' : 'text-slate-300 hover:text-slate-600'}><Pin size={15} /></button>
               </div>
@@ -246,7 +246,7 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
               <div className="mt-3 space-y-1 text-xs text-slate-600">
                 <Line k="🛫 Departure" v={c.outbound ? `${flightName(c.outbound)} · ${m(c.outbound.pricePerPerson)}` : 'missing'} warn={!c.outbound} />
                 <Line k="🛬 Return" v={c.ret ? `${flightName(c.ret)} · ${m(c.ret.pricePerPerson)}` : 'missing'} warn={!c.ret} />
-                <Line k="🚐 Transfer" v={c.transfer ? `${transferLabel(c.transfer.type)} · ${m(c.parts.transfer)}` : 'missing'} warn={!c.transfer} />
+                <Line k="🚐 Transfer" v={c.transfer || c.transferBack ? `${comboTransferLabel(c)} · ${m(c.parts.transfer)}` : 'missing'} warn={!c.transfer || (c.leaveAirport !== c.airport && !c.transferBack)} />
                 <Line k="🏨 Hotel" v={c.hotel ? `${stayLabel(c.hotel.type)}${c.hotel.skiInOut ? ' · ski-in/out' : ''} · ${m(c.parts.hotel)}` : 'missing'} warn={!c.hotel} />
               </div>
             </div>
@@ -261,10 +261,10 @@ export default function TripComparison({ trip, vacation, friends }: { trip: Pric
             <div>
               <div className="label mb-1">Per-rider breakdown</div>
               <div className="text-lg font-bold">
-                {flightName(focus.outbound)} → {focus.transfer ? transferLabel(focus.transfer.type) : '?'} → {focus.hotel?.name || '?'} → {flightName(focus.ret)}
+                {flightName(focus.outbound)} → {focus.transfer ? transferLabel(focus.transfer.type) : '?'} → {focus.hotel?.name || '?'}{focus.leaveAirport !== focus.airport ? ` → ${focus.transferBack ? transferLabel(focus.transferBack.type) : '?'}` : ''} → {flightName(focus.ret)}
               </div>
               <div className="mt-1 flex gap-3 text-xs">
-                {([['Departure', focus.outbound?.link], ['Return', focus.ret?.link], ['Transfer', focus.transfer?.link], ['Hotel', focus.hotel?.link]] as const)
+                {([['Departure', focus.outbound?.link], ['Return', focus.ret?.link], ['Transfer', focus.transfer?.link], ['Transfer home', focus.transferBack?.link], ['Hotel', focus.hotel?.link]] as const)
                   .filter(([, l]) => l)
                   .map(([name, l]) => (
                     <a key={name} href={l} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sky-600 hover:underline">{name} <ExternalLink size={11} /></a>
@@ -356,7 +356,7 @@ function LegCell({ f, m }: { f: FlightOption | null; m: (n: number) => string })
   return (
     <>
       <div className="font-semibold">{f.airline || 'Flight'} <span className="font-normal text-slate-400">{f.airport}</span></div>
-      <div className="text-xs text-slate-500">{m(f.pricePerPerson)}{f.when ? ` · ${f.when}` : ''}</div>
+      <div className="text-xs text-slate-500">{m(f.pricePerPerson)}{flightWhen(f) ? ` · ${flightWhen(f)}` : ''}</div>
     </>
   );
 }

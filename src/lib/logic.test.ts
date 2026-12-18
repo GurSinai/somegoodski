@@ -128,7 +128,8 @@ describe('cost math', () => {
 
   it('combines legs, transfers by airport, and prices every friend individually', () => {
     const combos = buildCombos(trip, riders);
-    expect(combos.map((c) => c.id)).toEqual(['o1|r1|t1|h1', 'o2|r1|t2|h1']);
+    // landing at LYS and flying home from GVA takes a transfer at each end
+    expect(combos.map((c) => c.id)).toEqual(['o1|r1|t1|h1', 'o2|r1|t2|h1|t1']);
     const c = combos[0];
     const cost = (id: string) => c.costs.find((x) => x.friendId === id)!;
 
@@ -145,6 +146,18 @@ describe('cost math', () => {
     expect(cost('d')).toMatchObject({ skiPass: 420, total: { min: 1880, max: 2040 } });
     expect(c.groupTotal).toEqual({ min: 7288, max: 7928 });
     expect(c.incomplete).toBe(false);
+  });
+
+  it('follows the trip’s route: only its airports, a transfer at each end, one-way prices counted once', () => {
+    const solo = { ...trip, attendeeIds: ['c'], flightChoice: {}, luggage: [], passChoice: {}, shops: [], expenses: [], skiPasses: [], hotels: [] };
+    const via = (route: Partial<NonNullable<PricedTrip['route']>>, t = solo) => buildCombos({ ...t, route: { homeOut: '', landAt: '', leaveFrom: '', homeBack: '', ...route } }, [riders[2]]);
+    expect(via({ landAt: 'GVA', leaveFrom: 'GVA' }).map((c) => c.id)).toEqual(['o1|r1|t1|-']);
+    const [open] = via({ landAt: 'LYS', leaveFrom: 'GVA' });
+    expect(open).toMatchObject({ airport: 'LYS', leaveAirport: 'GVA', transfer: { id: 't2' }, transferBack: { id: 't1' } });
+    expect(open.costs[0].transfer).toBe(40 + 50); // half of each round-trip price
+    const oneWay = { ...solo, transfers: solo.transfers.map((t) => (t.id === 't2' ? { ...t, oneWay: true } : t)) };
+    expect(via({ landAt: 'LYS', leaveFrom: 'GVA' }, oneWay)[0].costs[0].transfer).toBe(80 + 50);
+    expect(via({ landAt: 'LYS', leaveFrom: 'LYS' }, oneWay)[0]).toMatchObject({ ret: null, incomplete: true }); // no return flight from LYS yet
   });
 
   it('marks combos without transfers or hotels as incomplete', () => {

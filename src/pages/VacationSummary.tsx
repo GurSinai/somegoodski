@@ -5,9 +5,9 @@ import { lessonDaysLabel, lessonTitle } from '../components/LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
 import { FriendReport, GroupReport } from '../components/Reports';
 import { Avatar, Badge, Button, Mountains, Stat } from '../components/ui';
-import { gasPerVehicle, vehiclesNeeded, type Combo, type FriendCost } from '../lib/combinations';
-import { formatRange, nightsOf, skiDaysOf } from '../lib/dates';
-import { gearLabel, liftLabel, stayLabel, statusOf, transferLabel } from '../lib/labels';
+import { gasPerVehicle, vehiclesNeeded, type Combo, type FriendCost, transferCost } from '../lib/combinations';
+import { flightWhen, formatRange, nightsOf, skiDaysOf } from '../lib/dates';
+import { gearLabel, liftLabel, stayLabel, statusOf, transferLabel, comboTransferLabel } from '../lib/labels';
 import { fileSafe } from '../lib/pdf';
 import { vacationPlan } from '../lib/plan';
 import { addRange, cx, money, moneyRange, range } from '../lib/util';
@@ -258,7 +258,7 @@ function bookingItems(combo: Combo, trip: PricedTrip, people: number, currency: 
     items.push({
       icon: out ? '🛫' : '🛬',
       title: `${f.airline || 'Flight'} · ${out ? `${f.homeCity || '?'} → ${f.airport}` : `${f.airport} → ${f.homeCity || '?'}`}`,
-      details: [f.when, f.link],
+      details: [flightWhen(f), f.link],
       qty: n(riders.length, 'seat'),
       total: range(f.pricePerPerson * riders.length),
       riders,
@@ -283,16 +283,18 @@ function bookingItems(combo: Combo, trip: PricedTrip, people: number, currency: 
     });
   }
 
-  if (combo.transfer) {
-    const t = combo.transfer;
+  // with a different airport home there's a transfer at each end, each counted one way
+  const openJaw = combo.leaveAirport !== combo.airport;
+  for (const [t, label] of [[combo.transfer, `from ${combo.airport}`], [openJaw ? combo.transferBack : null, `to ${combo.leaveAirport}`]] as const) {
+    if (!t) continue;
     const vehicles = vehiclesNeeded(t, people);
     const gas = gasPerVehicle(t);
     items.push({
       icon: t.type === 'rental-car' ? '🚙' : '🚐',
-      title: `${transferLabel(t.type)}${t.provider ? ` · ${t.provider}` : ''} from ${t.airport}`,
+      title: `${transferLabel(t.type)}${t.provider ? ` · ${t.provider}` : ''} ${label}`,
       details: [gas ? `incl. gas ≈ ${money(gas, currency)} per car` : '', t.link],
       qty: t.pricing === 'per-vehicle' || t.type === 'rental-car' ? `${n(vehicles, 'vehicle')} × ${t.vehicleCapacity} seats` : n(people, 'rider'),
-      total: range(costs.reduce((s, c) => s + c.transfer, 0)),
+      total: range(openJaw ? transferCost(t, people, 1) * people : costs.reduce((s, c) => s + c.transfer, 0)),
       riders: costs.map((c) => c.friendId),
     });
   }
@@ -368,10 +370,10 @@ function RiderView({ friend: f, cost: c, combo, onPdf, exporter }: {
   const h = combo.hotel;
 
   const lines: { icon: string; label: string; title: string; detail?: string; amount: string | null }[] = [
-    { icon: '🛫', label: 'Departure', title: c.outbound ? `${c.outbound.airline || 'Flight'} · ${c.outbound.homeCity || '?'} → ${c.outbound.airport}` : 'Making own way there', detail: c.outbound?.when, amount: c.outbound ? m(c.outbound.pricePerPerson) : null },
-    { icon: '🛬', label: 'Return', title: c.ret ? `${c.ret.airline || 'Flight'} · ${c.ret.airport} → ${c.ret.homeCity || '?'}` : 'Making own way back', detail: c.ret?.when, amount: c.ret ? m(c.ret.pricePerPerson) : null },
+    { icon: '🛫', label: 'Departure', title: c.outbound ? `${c.outbound.airline || 'Flight'} · ${c.outbound.homeCity || '?'} → ${c.outbound.airport}` : 'Making own way there', detail: c.outbound ? flightWhen(c.outbound) : undefined, amount: c.outbound ? m(c.outbound.pricePerPerson) : null },
+    { icon: '🛬', label: 'Return', title: c.ret ? `${c.ret.airline || 'Flight'} · ${c.ret.airport} → ${c.ret.homeCity || '?'}` : 'Making own way back', detail: c.ret ? flightWhen(c.ret) : undefined, amount: c.ret ? m(c.ret.pricePerPerson) : null },
     ...(c.luggage ? [{ icon: '🧳', label: 'Luggage', title: 'Your share of bags', amount: m(c.luggage) }] : []),
-    ...(combo.transfer ? [{ icon: '🚐', label: 'Transfer', title: `${transferLabel(combo.transfer.type)}${combo.transfer.provider ? ` · ${combo.transfer.provider}` : ''}`, detail: gasPerVehicle(combo.transfer) ? 'Includes your share of gas' : undefined, amount: m(c.transfer) }] : []),
+    ...(combo.transfer ? [{ icon: '🚐', label: 'Transfer', title: combo.leaveAirport !== combo.airport ? comboTransferLabel(combo) : `${transferLabel(combo.transfer.type)}${combo.transfer.provider ? ` · ${combo.transfer.provider}` : ''}`, detail: gasPerVehicle(combo.transfer) ? 'Includes your share of gas' : undefined, amount: m(c.transfer) }] : []),
     ...(h ? [{ icon: '🏨', label: 'Stay', title: h.name || 'Hotel', detail: [stayLabel(h.type), h.rating ? '★'.repeat(h.rating) : '', liftLabel(h)].filter(Boolean).join(' · '), amount: m(c.hotel) }] : []),
     ...(c.pass ? [{ icon: '🎟️', label: 'Ski pass', title: c.pass.name, amount: m(c.skiPass) }] : []),
     ...(c.quote && c.rental ? [{ icon: '🎿', label: 'Rental', title: c.quote.shop.name, detail: [f.gear.equipment && (f.sport === 'snowboard' ? 'Snowboard' : 'Skis'), ...f.gear.pieces.map((p) => gearLabel(p))].filter(Boolean).join(' · '), amount: m(c.rental) }] : []),

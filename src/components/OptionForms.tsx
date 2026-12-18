@@ -6,16 +6,15 @@ import { nightsOf } from '../lib/dates';
 import { cx, money, uid } from '../lib/util';
 import { useConverter, useStore, type OptionKind } from '../store/useStore';
 import type {
-  Currency, Expense, FlightOption, GasEstimate, Range, GearPriceKey, HotelOption, Leg, PricedTrip, RentalShop, SkiPassOption, TransferOption, WinterFriend,
-} from '../types';
+  Currency, Expense, FlightOption, GasEstimate, Range, GearPriceKey, HotelOption, Leg, PricedTrip, RentalShop, SkiPassOption, TransferOption, WinterFriend, ISODate } from '../types';
 import CurrencyPicker from './CurrencyPicker';
 import LessonEditor from './LessonEditor';
 import { Avatar, Button, Drawer, Field, NumberInput, Segmented, Toggle } from './ui';
 
 export type { OptionKind };
 
-export const blankFlight = (airport: string, direction: Leg, currency: Currency): FlightOption => ({
-  id: uid(), direction, airport, airline: '', homeCity: '', when: '', currency, pricePerPerson: 0, trolleyPrice: 0, checkedPrice: 0, link: '', notes: '',
+export const blankFlight = (airport: string, direction: Leg, currency: Currency, homeCity = '', date?: ISODate): FlightOption => ({
+  id: uid(), direction, airport, airline: '', homeCity, date, departTime: '', arriveTime: '', when: '', currency, pricePerPerson: 0, trolleyPrice: 0, checkedPrice: 0, link: '', notes: '',
 });
 export const blankTransfer = (airport: string, currency: Currency): TransferOption => ({
   id: uid(), airport, type: 'shuttle', provider: '', pricing: 'per-person', currency, price: 0, vehicleCapacity: 8, link: '', notes: '',
@@ -133,7 +132,13 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
               <Field label="Airline"><input className="input" autoFocus value={f.airline} onChange={(e) => set({ airline: e.target.value })} placeholder="e.g. EasyJet" /></Field>
               <Field label={out ? 'Flying from' : 'Flying to'}><input className="input" value={f.homeCity} onChange={(e) => set({ homeCity: e.target.value })} placeholder="e.g. TLV" /></Field>
             </div>
-            <Field label="When"><input className="input" value={f.when} onChange={(e) => set({ when: e.target.value })} placeholder="Sat 9 Jan 06:10 → 09:45" /></Field>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
+              <div className="col-span-2 sm:col-span-1"><Field label="Date"><input type="date" className="input px-2.5" value={f.date ?? ''} onChange={(e) => set({ date: e.target.value || undefined })} /></Field></div>
+              <Field label="Takes off"><input type="time" className="input px-2.5" value={f.departTime ?? ''} onChange={(e) => set({ departTime: e.target.value })} /></Field>
+              <Field label="Lands"><input type="time" className="input px-2.5" value={f.arriveTime ?? ''} onChange={(e) => set({ arriveTime: e.target.value })} /></Field>
+            </div>
+            {f.arriveTime && f.departTime && f.arriveTime < f.departTime && <p className="-mt-2 text-xs text-slate-500">Lands the next day.</p>}
+            {f.when && !f.date && !f.departTime && <p className="-mt-2 text-xs text-slate-500">Entered before: “{f.when}”. Pick the date and times above to replace it.</p>}
             <div className="rounded-2xl bg-slate-50/80 p-4">
               <span className="label">Price per person, one way ({currency})</span>
               <div className="grid grid-cols-3 gap-3">
@@ -165,12 +170,18 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
               </Field>
               <Field label="Provider"><input className="input" value={t.provider} onChange={(e) => set({ provider: e.target.value })} placeholder="e.g. Ben's Bus" /></Field>
             </div>
-            <div>
-              <span className="label">Pricing</span>
-              <Segmented value={t.pricing} onChange={(pricing) => set({ pricing })} options={[{ value: 'per-person', label: 'Per person' }, { value: 'per-vehicle', label: 'Per vehicle / group' }]} />
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+              <div>
+                <span className="label">Pricing</span>
+                <Segmented value={t.pricing} onChange={(pricing) => set({ pricing })} options={[{ value: 'per-person', label: 'Per person' }, { value: 'per-vehicle', label: 'Per vehicle / group' }]} />
+              </div>
+              <div className="pb-1.5">
+                <Toggle checked={Boolean(t.oneWay)} onChange={(oneWay) => set({ oneWay: oneWay || undefined })} label="Price is one way" />
+              </div>
             </div>
+            <p className="-mt-2 text-xs text-slate-400">Landing at one airport and flying home from another? Add a transfer at each; a one-way price is counted once, a round-trip price is halved.</p>
             <div className="grid grid-cols-2 gap-3">
-              <Field label={`Round trip ${t.pricing === 'per-person' ? 'per person' : 'per vehicle'} (${currency})`}>
+              <Field label={`${t.oneWay ? 'One way' : 'Round trip'} ${t.pricing === 'per-person' ? 'per person' : 'per vehicle'} (${currency})`}>
                 <NumberInput value={t.price} onChange={(price) => set({ price })} min={0} />
               </Field>
               {(t.pricing === 'per-vehicle' || t.type === 'rental-car') && (

@@ -35,6 +35,15 @@ export const TRANSFER_TYPES: { value: TransferType; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 export const transferLabel = (type: string) => TRANSFER_TYPES.find((t) => t.value === type)?.label ?? type;
+type ComboTransfers = { airport: string; leaveAirport: string; transfer: { type: string } | null; transferBack: { type: string } | null };
+/** "Shuttle", or with a different airport home "Shuttle (GVA) + Train (LYS)". */
+export function comboTransferLabel(c: ComboTransfers): string {
+  if (c.leaveAirport === c.airport) return c.transfer ? transferLabel(c.transfer.type) : '';
+  const part = (t: { type: string } | null, iata: string) => `${t ? transferLabel(t.type) : 'none'} (${iata})`;
+  return `${part(c.transfer, c.airport)} + ${part(c.transferBack, c.leaveAirport)}`;
+}
+/** "GVA", or "GVA → LYS" when flying home from another airport. */
+export const comboVia = (c: { airport: string; leaveAirport: string }) => (c.leaveAirport === c.airport ? c.airport : `${c.airport} → ${c.leaveAirport}`);
 
 export const STAY_TYPES: { value: StayType; label: string }[] = [
   { value: 'dorm', label: 'Dorms' },

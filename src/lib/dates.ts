@@ -17,6 +17,14 @@ export const nightsOf = (r: DateRange | null): number =>
 // Ski days for a trip: arrival day is lost to travel, so nights - 1, at least 1
 export const skiDaysOf = (r: DateRange | null): number => Math.max(1, nightsOf(r) - 1);
 
+/** "Sat 9 Jan · 06:10 → 09:45", "+1 day" when landing after midnight; older flights show their text. */
+export function flightWhen(f: { date?: ISODate; departTime?: string; arriveTime?: string; when: string }): string {
+  if (!f.date && !f.departTime) return f.when;
+  const day = f.date ? format(fromISO(f.date), 'EEE d MMM') : '';
+  const times = f.departTime ? `${f.departTime}${f.arriveTime ? ` → ${f.arriveTime}${f.arriveTime < f.departTime ? ' (+1 day)' : ''}` : ''}` : '';
+  return [day, times].filter(Boolean).join(' · ');
+}
+
 export function formatRange(r: DateRange | null): string {
   if (!r) return 'No dates';
   const s = fromISO(r.start);

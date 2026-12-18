@@ -34,10 +34,12 @@ export interface FriendCost {
 
 export interface Combo {
   id: string;
-  airport: string; // resort-side airport the transfer leaves from
+  airport: string; // resort-side airport the group lands at
+  leaveAirport: string; // and flies home from (the same unless the route says otherwise)
   outbound: FlightOption | null;
   ret: FlightOption | null;
-  transfer: TransferOption | null;
+  transfer: TransferOption | null; // from the airport you land at (the whole round trip when you leave from the same one)
+  transferBack: TransferOption | null; // to the airport you fly home from, when it's a different one
   hotel: HotelOption | null;
   costs: FriendCost[];
   groupTotal: Range;
@@ -48,8 +50,8 @@ export interface Combo {
   incomplete: boolean;
 }
 
-export const comboId = (o: FlightOption | null, r: FlightOption | null, t: TransferOption | null, h: HotelOption | null) =>
-  [o?.id ?? '-', r?.id ?? '-', t?.id ?? '-', h?.id ?? '-'].join('|');
+export const comboId = (o: FlightOption | null, r: FlightOption | null, t: TransferOption | null, h: HotelOption | null, back: TransferOption | null = null) =>
+  [o?.id ?? '-', r?.id ?? '-', t?.id ?? '-', h?.id ?? '-', ...(back ? [back.id] : [])].join('|');
 
 /** Estimated fuel cost for one vehicle. */
 export const gasPerVehicle = (t: TransferOption) => (t.gas ? (t.gas.km * t.gas.litersPer100 * t.gas.pricePerLiter) / 100 : 0);
@@ -62,6 +64,9 @@ export function transferPerPerson(t: TransferOption, people: number): number {
   if (t.pricing === 'per-person') return t.price + gas;
   return (vehicles * t.price) / people + gas;
 }
+
+/** A transfer's cost per person for `legs` directions (2 = there and back). */
+export const transferCost = (t: TransferOption, people: number, legs: 1 | 2) => transferPerPerson(t, people) * (t.oneWay ? legs : legs / 2);
 
 export function hotelPerPerson(h: HotelOption, people: number, nights: number): number {
   const stay = h.per === 'stay' ? h.price : h.price * nights; // per room or per person, for the whole stay
@@ -192,8 +197,10 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
   const skiDays = skiDaysOf(trip.dates);
   const days = vacationDaysOf(trip);
 
-  const outs = trip.flights.filter((f) => f.direction === 'outbound');
-  const rets = trip.flights.filter((f) => f.direction === 'return');
+  // the route's resort-side airports limit which flights are combined
+  const route = trip.route;
+  const outs = trip.flights.filter((f) => f.direction === 'outbound' && (!route?.landAt || f.airport === route.landAt));
+  const rets = trip.flights.filter((f) => f.direction === 'return' && (!route?.leaveFrom || f.airport === route.leaveFrom));
   if (!outs.length && !rets.length) return [];
 
   // per-friend costs that don't depend on the combination
@@ -222,16 +229,21 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
   const combos: Combo[] = [];
   for (const outbound of outs.length ? outs : [null]) {
     for (const ret of rets.length ? rets : [null]) {
-      const airport = (outbound ?? ret)!.airport;
-      const matching = trip.transfers.filter((t) => t.airport === airport);
-      for (const transfer of matching.length ? matching : [null]) {
+      const airport = outbound?.airport ?? route?.landAt ?? ret!.airport;
+      const leaveAirport = ret?.airport ?? route?.leaveFrom ?? airport;
+      const openJaw = leaveAirport !== airport;
+      const at = (iata: string) => { const l = trip.transfers.filter((t) => t.airport === iata); return l.length ? l : [null]; };
+      for (const transfer of at(airport)) {
+       for (const transferBack of openJaw ? at(leaveAirport) : [null]) {
         for (const hotel of trip.hotels.length ? trip.hotels : [null]) {
           const legs = new Map(going.map((f) => [f.id, {
             outbound: legFlight(trip, f.id, 'outbound', outbound),
             return: legFlight(trip, f.id, 'return', ret),
           }]));
           const bags = luggageShares(trip, legs);
-          const transferPP = transfer ? transferPerPerson(transfer, people) : 0;
+          const transferPP = openJaw
+            ? (transfer ? transferCost(transfer, people, 1) : 0) + (transferBack ? transferCost(transferBack, people, 1) : 0)
+            : transfer ? transferCost(transfer, people, 2) : 0;
           const hotelPP = hotel ? hotelPerPerson(hotel, people, nights) : 0;
 
           const costs: FriendCost[] = going.map((f) => {
@@ -267,11 +279,13 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
           const groupTotal = costs.reduce((s, c) => addRange(s, c.total), range(0));
           const avg = (fn: (c: FriendCost) => number) => costs.reduce((s, c) => s + fn(c), 0) / people;
           combos.push({
-            id: comboId(outbound, ret, transfer, hotel),
+            id: comboId(outbound, ret, transfer, hotel, transferBack),
             airport,
+            leaveAirport,
             outbound,
             ret,
             transfer,
+            transferBack,
             hotel,
             costs,
             groupTotal,
@@ -283,9 +297,10 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
               liftPass: avg((c) => c.skiPass),
               extras: avg((c) => c.rental + c.lessons + (c.expenses.min + c.expenses.max) / 2),
             },
-            incomplete: !outbound || !ret || !transfer || !hotel,
+            incomplete: !outbound || !ret || !transfer || (openJaw && !transferBack) || !hotel,
           });
         }
+       }
       }
     }
   }

@@ -1,8 +1,8 @@
 import { format } from 'date-fns';
 import type { ReactNode } from 'react';
 import type { Combo, FriendCost } from '../lib/combinations';
-import { formatRange, nightsOf, skiDaysOf } from '../lib/dates';
-import { gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
+import { flightWhen, formatRange, nightsOf, skiDaysOf } from '../lib/dates';
+import { comboTransferLabel, gearLabel, liftLabel, stayLabel, transferLabel } from '../lib/labels';
 import { addRange, money, moneyRange, range } from '../lib/util';
 import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
@@ -78,19 +78,19 @@ function planItems(data: ReportData, c: FriendCost | null): PlanItem[] {
     {
       label: 'Departure', color: COST_COLORS.flight,
       title: out ? flightTitle(out, 'outbound') : 'Making own way there',
-      lines: [out?.airport === combo.airport ? airport?.name : undefined, out?.when],
+      lines: [out?.airport === combo.airport ? airport?.name : undefined, out && flightWhen(out)],
       price: out ? m(out.pricePerPerson) : '–',
     },
     {
       label: 'Return', color: COST_COLORS.flight,
       title: ret ? flightTitle(ret, 'return') : 'Making own way back',
-      lines: [ret?.when],
+      lines: [ret && flightWhen(ret)],
       price: ret ? m(ret.pricePerPerson) : '–',
     },
     {
       label: 'Transfer', color: COST_COLORS.transfer,
-      title: combo.transfer ? `${transferLabel(combo.transfer.type)}${combo.transfer.provider ? ` · ${combo.transfer.provider}` : ''}` : 'Not arranged yet',
-      lines: [combo.transfer && `From ${combo.airport}`, combo.transfer?.pricing === 'per-vehicle' && 'Shared vehicle, split across the group'],
+      title: combo.transfer ? (combo.leaveAirport !== combo.airport ? comboTransferLabel(combo) : `${transferLabel(combo.transfer.type)}${combo.transfer.provider ? ` · ${combo.transfer.provider}` : ''}`) : 'Not arranged yet',
+      lines: [combo.transfer && (combo.leaveAirport !== combo.airport ? `From ${combo.airport}, back via ${combo.leaveAirport}` : `From ${combo.airport}`), combo.transfer?.pricing === 'per-vehicle' && 'Shared vehicle, split across the group'],
       price: m(combo.parts.transfer),
     },
     {
