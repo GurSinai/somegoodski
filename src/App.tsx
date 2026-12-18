@@ -1,6 +1,7 @@
 import { CalendarDays, ChevronDown, Download, Mountain, MoreHorizontal, Plus, Snowflake, Upload, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { startAccountSync } from './collab/account';
 import { startSync } from './collab/engine';
 import { initCollab } from './collab/firebase';
 import CurrencyMenu, { useFxAutoRefresh } from './components/CurrencyMenu';
@@ -26,6 +27,7 @@ export default function App() {
   useFxAutoRefresh();
   useEffect(() => {
     startSync();
+    startAccountSync();
     initCollab();
   }, []);
   return (

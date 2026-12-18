@@ -1,7 +1,8 @@
 import { format, formatDistanceToNow } from 'date-fns';
-import { Loader2, LogOut, RefreshCw, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CloudUpload, Loader2, LogOut, RefreshCw, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { saveEverything } from '../collab/account';
 import { openShared, stopSharing, syncNow } from '../collab/engine';
 import { listInvites, myMemberships, preloadFirebase, removeMember, revokeInvite, signIn, signOut, type Invite, type Membership } from '../collab/firebase';
 import { isFirebaseConfigured } from '../collab/firebaseConfig';
@@ -11,7 +12,7 @@ import ImportVacationButton from './ImportVacationButton';
 import InviteButton from './InviteButton';
 import { Avatar, Button, Drawer, Field } from './ui';
 
-/** Sign in, see who you share each vacation with, manage invite links, open vacations from other devices. */
+/** Your account: sign in, whether everything is saved, who you share each vacation with, manage invite links, open vacations from other devices. */
 export default function CollabDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const c = useCollab();
   const vacations = useStore((s) => s.vacations);
@@ -54,15 +55,28 @@ export default function CollabDrawer({ open, onClose }: { open: boolean; onClose
     }
   };
 
+  // signing out removes this device's copy, so make sure the account has everything first
+  const leave = async () => {
+    const saved = await saveEverything();
+    const ok = confirm(
+      saved
+        ? 'Sign out? Your planning stays in your account and is removed from this device.'
+        : 'Some changes on this device could NOT be saved to your account. If you sign out now, they’re deleted for good. Sign out anyway?',
+    );
+    if (!ok) return;
+    await signOut();
+    onClose();
+    navigate('/');
+  };
+
   const nameOf = (id: string) => vacations.find((v) => v.id === id)?.name ?? memberships?.find((m) => m.vacationId === id)?.name ?? 'Vacation';
   const here = Object.keys(c.shared);
   const elsewhere = memberships?.filter((m) => !c.shared[m.vacationId]) ?? [];
 
   return (
-    <Drawer open={open} onClose={onClose} title="Plan together">
+    <Drawer open={open} onClose={onClose} title="Account & sharing">
       <p className="text-sm text-slate-500">
-        Share a vacation with another planner. Each of you adds your own friends, and everything else (trips, prices, picks) you edit together.
-        Changes appear on both screens within a second.
+        Sign in and everything you plan is saved to your account and available on all your devices. You can also share a vacation with another planner and edit it together.
       </p>
 
       {!isFirebaseConfigured ? (
@@ -71,8 +85,8 @@ export default function CollabDrawer({ open, onClose }: { open: boolean; onClose
         </section>
       ) : !c.user ? (
         <section className="space-y-3 rounded-2xl bg-slate-50/80 p-4">
-          <div className="font-bold">Sign in to share live</div>
-          <p className="text-xs text-slate-500">Your partner signs in too, then opens your invite link. Only people you invite can see a shared vacation.</p>
+          <div className="font-bold">Sign in to save your planning</div>
+          <p className="text-xs text-slate-500">Right now your planning is stored only in this browser. Signing in saves it to your account. Only you can see it, apart from the vacations you share.</p>
           <Button variant="primary" disabled={busy === 'signin' || !c.signInReady} onClick={() => run('signin', signIn)}>
             {busy === 'signin' || !c.signInReady ? <Loader2 size={15} className="animate-spin" /> : <GoogleMark />} Sign in with Google
           </Button>
@@ -85,8 +99,9 @@ export default function CollabDrawer({ open, onClose }: { open: boolean; onClose
               <div className="truncate text-sm font-bold">{c.user.name}</div>
               <div className="truncate text-xs text-slate-400">{c.user.email}</div>
             </div>
-            <Button size="sm" variant="ghost" onClick={() => run('signout', signOut)}><LogOut size={14} /> Sign out</Button>
+            <Button size="sm" variant="ghost" onClick={() => run('signout', leave)}><LogOut size={14} /> Sign out</Button>
           </div>
+          <AccountSaved />
           <Field label="Name your partner sees" hint="E.g. “Added by Gur”, “Gur updated Tignes”.">
             <input className="input" value={c.displayName} onChange={(e) => c.setDisplayName(e.target.value)} />
           </Field>
@@ -189,6 +204,18 @@ export default function CollabDrawer({ open, onClose }: { open: boolean; onClose
         <ImportVacationButton />
       </section>
     </Drawer>
+  );
+}
+
+function AccountSaved() {
+  const status = useCollab((s) => s.accountStatus);
+  const error = useCollab((s) => s.accountError);
+  if (error) return <p className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700"><AlertTriangle size={14} className="mt-px shrink-0" /> {error}</p>;
+  return (
+    <p className="flex items-center gap-2 text-xs text-slate-500">
+      {status === 'syncing' ? <Loader2 size={14} className="animate-spin text-sky-500" /> : <CloudUpload size={14} className="text-emerald-500" />}
+      {status === 'syncing' ? 'Saving to your account…' : 'Everything is saved to your account.'}
+    </p>
   );
 }
 

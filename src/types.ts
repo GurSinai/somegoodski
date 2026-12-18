@@ -311,4 +311,5 @@ export interface AppData {
   airports: Airport[];
   resorts: Resort[];
   trips: Trip[];
+  accountUid?: string; // the account this device's copy belongs to (never exported)
 }

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { uid } from '../lib/util';
+import type { AccountLink } from './account';
 import type { SharedData } from './bundle';
 
 /** Sync state of one shared vacation. `base` is the last version both planners agreed on. */
@@ -25,6 +26,7 @@ export interface CollabUser {
   photo: string | null;
 }
 
+export type AccountStatus = 'off' | 'syncing' | 'saved' | 'offline' | 'error';
 export type SyncStatus = 'off' | 'idle' | 'syncing' | 'offline' | 'error';
 
 interface CollabState {
@@ -33,6 +35,7 @@ interface CollabState {
   myIds: string[]; // every planner id you've used, so older tags still count as yours
   shared: Record<string, SharedEntry>;
   fileBases: Record<string, SharedData>; // last vacation file exchanged by hand, for merging the next one
+  account: AccountLink | null; // what this device last agreed on with your account
   signedInBefore: boolean; // load Firebase at startup only for people who use it
   notices: Notice[];
   unread: number;
@@ -40,6 +43,8 @@ interface CollabState {
   user: CollabUser | null;
   authReady: boolean;
   signInReady: boolean; // Firebase is warmed up, so tapping sign-in opens Google's window at once
+  accountStatus: AccountStatus;
+  accountError: string | null;
   status: SyncStatus;
   error: string | null;
   waiting: number; // shared vacations with local changes not yet saved
@@ -66,12 +71,15 @@ export const useCollab = create<CollabState>()(
       myIds: [localId],
       shared: {},
       fileBases: {},
+      account: null,
       signedInBefore: false,
       notices: [],
       unread: 0,
       user: null,
       authReady: false,
       signInReady: false,
+      accountStatus: 'off',
+      accountError: null,
       status: 'off',
       error: null,
       waiting: 0,
@@ -108,7 +116,7 @@ export const useCollab = create<CollabState>()(
       version: 1,
       // version 0 was the GitHub-based sync: its shared entries can't carry over
       migrate: (old: any, version) => (version < 1 ? { displayName: old?.displayName ?? '', notices: [], unread: 0, shared: {}, fileBases: {} } : old),
-      partialize: ({ displayName, plannerId, myIds, shared, fileBases, signedInBefore, notices, unread }) => ({ displayName, plannerId, myIds, shared, fileBases, signedInBefore, notices, unread }),
+      partialize: ({ displayName, plannerId, myIds, shared, fileBases, account, signedInBefore, notices, unread }) => ({ displayName, plannerId, myIds, shared, fileBases, account, signedInBefore, notices, unread }),
     },
   ),
 );

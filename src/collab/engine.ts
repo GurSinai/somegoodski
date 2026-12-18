@@ -98,7 +98,7 @@ function refreshStatus() {
   c.setStatus('idle', null, waiting);
 }
 
-const isOffline = (e: unknown) =>
+export const isOffline = (e: unknown) =>
   (typeof navigator !== 'undefined' && navigator.onLine === false) ||
   /unavailable|offline|network/i.test(String((e as { code?: string })?.code ?? (e as Error)?.message));
 
@@ -127,6 +127,18 @@ function enqueue(vacationId: string, task: () => Promise<void>): Promise<void> {
 }
 
 let applying = false;
+let accountChange = false;
+/** Runs a store change that came from the account sync, so it doesn't count as an edit by you. */
+export function asAccountChange(fn: () => void) {
+  accountChange = true;
+  try {
+    fn();
+  } finally {
+    accountChange = false;
+  }
+}
+/** Who is changing the store right now. */
+export const editSource = () => (accountChange ? 'account' : applying ? 'shared' : 'user');
 /** Writes shared data into the local store without it counting as a local edit. */
 export const applyLocal = (winter: SharedVacationFile['winter'], data: SharedData) => {
   applying = true;
@@ -249,7 +261,7 @@ export function startSync() {
     for (const [id, entry] of Object.entries(useCollab.getState().shared)) {
       const l = localShared(id);
       if (!l || deepEqual(l.data, entry.base)) continue;
-      lastLocalEdit.set(id, Date.now());
+      if (!accountChange) lastLocalEdit.set(id, Date.now());
       clearTimeout(timers.get(id));
       timers.set(id, setTimeout(() => void syncNow(id), PUSH_DELAY_MS));
     }
@@ -286,6 +298,17 @@ export async function openShared(vacationId: string): Promise<{ vacationId: stri
   const final = localShared(vacationId, incoming)!;
   useCollab.getState().setShared(vacationId, { version: got.version, base: final.data, lastSyncAt: new Date().toISOString() });
   return { vacationId, winterId: useStore.getState().vacations.find((v) => v.id === vacationId)!.winterId };
+}
+
+/**
+ * Starts following a vacation another of your devices shared. If a private copy is already here,
+ * it's merged using `base`, the version both devices last agreed on.
+ */
+export async function adoptShared(vacationId: string, base?: SharedData): Promise<void> {
+  const local = localShared(vacationId);
+  if (!local) return void (await openShared(vacationId));
+  useCollab.getState().setShared(vacationId, { version: 0, base: canonical(base ?? local.data), lastSyncAt: new Date().toISOString() });
+  await syncNow(vacationId);
 }
 
 /** Stops syncing a vacation; with `deleteForBoth` it is deleted for every collaborator. */

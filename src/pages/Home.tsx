@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, Mountain, Shuffle, Snowflake, Users } from 'l
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Snowfall from '../components/Snowfall';
+import SyncPill from '../components/SyncPill';
 import { Button, Mountains } from '../components/ui';
 import { upcomingWinterYear } from '../data/seed';
 import { fromISO } from '../lib/dates';
@@ -66,16 +67,19 @@ export default function Home() {
       <Snowfall className="pointer-events-none absolute inset-0 h-full w-full" />
 
       {/* Top bar */}
-      <header className="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-5">
+      <header className="relative z-20 mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-5">
         <div className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-slate-900">
           <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-glow">
             <Snowflake size={18} />
           </span>
           SomeGoodSki
         </div>
-        <Link to="/resorts" className="glass flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white">
-          <Mountain size={16} /> Resorts
+        <div className="flex items-center gap-2">
+        <SyncPill />
+        <Link to="/resorts" aria-label="Resorts" className="glass flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-white">
+          <Mountain size={16} /> <span className="hidden sm:inline">Resorts</span>
         </Link>
+        </div>
       </header>
 
       {/* Center */}

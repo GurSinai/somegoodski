@@ -91,6 +91,26 @@ describe('membership', () => {
   });
 });
 
+describe('account data', () => {
+  const account = (version: number, extra: Record<string, unknown> = {}) => ({ json: '{}', version, updatedAt: serverTimestamp(), ...extra });
+  it('only its owner can read and save it', async () => {
+    await assertSucceeds(getDoc(doc(gur(), 'users/gur'))); // not there yet
+    await assertSucceeds(setDoc(doc(gur(), 'users/gur'), account(1)));
+    await assertSucceeds(setDoc(doc(gur(), 'users/gur'), account(2)));
+    await assertFails(getDoc(doc(dana(), 'users/gur')));
+    await assertFails(setDoc(doc(dana(), 'users/gur'), account(3)));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'users/gur')));
+  });
+  it('rejects stale or skipped versions, extra fields and oversized data', async () => {
+    await assertFails(setDoc(doc(dana(), 'users/dana'), account(2)));
+    await setDoc(doc(dana(), 'users/dana'), account(1));
+    await assertFails(setDoc(doc(dana(), 'users/dana'), account(1)));
+    await assertFails(setDoc(doc(dana(), 'users/dana'), account(3)));
+    await assertFails(setDoc(doc(dana(), 'users/dana'), account(2, { stash: 'x' })));
+    await assertFails(setDoc(doc(dana(), 'users/dana'), account(2, { json: 'x'.repeat(500_001) })));
+  });
+});
+
 describe('invites', () => {
   it('readable with the code, created by members within 30 days', async () => {
     await assertSucceeds(getDoc(doc(stranger(), 'vacations/v1/invites/good')));

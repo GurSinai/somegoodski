@@ -3,9 +3,11 @@
  * The SDK is loaded on demand so the app stays light for people who never collaborate.
  *
  * Firestore layout (see /firestore.rules):
+ *   users/{uid}                           { json, version, updatedAt }  everything you enter, private to you
  *   vacations/{vacationId}               { json, version, members[], names{}, updatedBy, updatedAt, joinCode? }
  *   vacations/{vacationId}/invites/{code} { vacationName, winterYear, fromName, createdBy, createdAt, expiresAt }
  */
+import { clearDevice, enterAccount, setAccountBackend, type AccountBackend, type AccountFile } from './account';
 import type { SharedVacationFile } from './bundle';
 import { ConflictError, setBackend, type Backend } from './engine';
 import { appCheckSiteKey, firebaseConfig, isFirebaseConfigured } from './firebaseConfig';
@@ -23,6 +25,35 @@ const PENDING_FLAG = 'somegoodski-signin-pending'; // set while Google's window 
 let sdk: Promise<Sdk> | null = null;
 let ready: Sdk | null = null; // set once loaded, so sign-in can open its popup without waiting
 
+// mirrors the size cap in firestore.rules
+const MAX_ACCOUNT_JSON = 490_000;
+function accountBackend(s: Sdk, uid: string): AccountBackend {
+  const { db, fs } = s;
+  const ref = fs.doc(db, 'users', uid);
+  const explain = (e: unknown): never => {
+    throw isDenied(e) ? new Error('The database refused access to your account data. The site’s owner needs to publish the latest Firestore rules.') : e;
+  };
+  return {
+    async get() {
+      const snap = await fs.getDocFromServer(ref).catch(explain);
+      return snap.exists() ? { file: JSON.parse(snap.data().json) as AccountFile, version: snap.data().version as number } : null;
+    },
+    async save(file, expectedVersion) {
+      const json = JSON.stringify(file);
+      if (json.length > MAX_ACCOUNT_JSON) throw new Error('Your planning data is too big to store in your account (over 490 KB). Remove old winters or long notes.');
+      return fs.runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if ((snap.exists() ? snap.data().version : 0) !== expectedVersion) throw new ConflictError();
+        tx.set(ref, { json, version: expectedVersion + 1, updatedAt: fs.serverTimestamp() });
+        return expectedVersion + 1;
+      }).catch(explain);
+    },
+    watch(onChange) {
+      return fs.onSnapshot(ref, onChange, onChange); // on an error, the sync cycle reports what's wrong
+    },
+  };
+}
+
 /** Loads Firebase once and starts following the signed-in user. */
 export function loadFirebase(): Promise<Sdk> {
   if (!isFirebaseConfigured) return Promise.reject(new Error('Collaboration isn’t set up yet (missing Firebase config).'));
@@ -37,6 +68,8 @@ export function loadFirebase(): Promise<Sdk> {
     const db = fs.getFirestore(app);
     const loaded = { auth, db, fa, fs };
     fa.onAuthStateChanged(auth, (u) => {
+      if (u) enterAccount(u.uid); // before anything syncs: never mix two accounts' data
+      setAccountBackend(u?.uid ?? null, u ? accountBackend(loaded, u.uid) : null);
       useCollab.getState().setUser(u ? { uid: u.uid, name: u.displayName ?? u.email ?? 'Planner', email: u.email ?? '', photo: u.photoURL } : null);
       setBackend(u ? firestoreBackend(loaded) : null);
     });
@@ -100,7 +133,10 @@ export async function signIn(): Promise<void> {
 
 export async function signOut(): Promise<void> {
   const { auth, fa } = await loadFirebase();
+  setAccountBackend(null, null); // disconnect first, so clearing this device doesn't sync as deletions
+  setBackend(null);
   await fa.signOut(auth);
+  clearDevice();
 }
 
 const uidOrThrow = (s: Sdk) => {

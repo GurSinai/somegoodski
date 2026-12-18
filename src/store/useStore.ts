@@ -317,15 +317,15 @@ export const useStore = create<Store>()(
         })),
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-      importData: (d) => set({ ...d }),
+      importData: ({ accountUid: _, ...d }) => set(d),
       resetAll: () => set(createInitialData()),
     }),
     {
       name: 'ski-planner',
       version: CURRENT_VERSION,
       migrate: (persisted, version) => migrate(persisted, version) as Store,
-      partialize: ({ version, settings, friends, winters, vacations, airports, resorts, trips }) =>
-        ({ version, settings, friends, winters, vacations, airports, resorts, trips }) as AppData,
+      partialize: ({ version, settings, friends, winters, vacations, airports, resorts, trips, accountUid }) =>
+        ({ version, settings, friends, winters, vacations, airports, resorts, trips, accountUid }) as AppData,
     },
   ),
 );

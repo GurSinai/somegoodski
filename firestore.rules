@@ -1,11 +1,29 @@
 rules_version = '2';
 
-// SomeGoodSki shared vacations. Paste into Firebase console → Firestore Database → Rules → Publish.
+// SomeGoodSki accounts and shared vacations. Paste into Firebase console → Firestore Database → Rules → Publish.
 // Every write is checked for shape and size, so the database can't be used as general storage.
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() {
       return request.auth != null;
+    }
+
+    // everything one person enters; only they can see or change it
+    match /users/{uid} {
+      function owner() {
+        return signedIn() && request.auth.uid == uid;
+      }
+      function validAccount(d) {
+        return d.keys().hasOnly(['json', 'version', 'updatedAt'])
+          && d.json is string && d.json.size() <= 500000
+          && d.version is int
+          && d.updatedAt == request.time;
+      }
+      allow get, delete: if owner();
+      allow create: if owner() && validAccount(request.resource.data) && request.resource.data.version == 1;
+      // saves must build on the latest version (blocks stale overwrites)
+      allow update: if owner() && validAccount(request.resource.data)
+        && request.resource.data.version == resource.data.version + 1;
     }
 
     match /vacations/{vid} {
