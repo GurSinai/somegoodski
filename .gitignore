@@ -5,3 +5,4 @@ dist
 # home page media (can be large)
 src/assets/home/*
 !src/assets/home/README.md
+!src/assets/home/*.web.mp4
