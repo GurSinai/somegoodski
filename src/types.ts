@@ -103,7 +103,22 @@ export interface Vacation {
   luggage: LuggageItem[]; // anyone without an item travels with a backpack only
   guests: VacationGuest[]; // people a collaborator added (also listed in attendeeIds)
   plannerNote?: string; // the planner's summary, printed near the top of the PDFs
+  showcase?: ShowcaseSettings; // the full-screen reveal of the chosen plan
   createdAt: string;
+}
+
+/**
+ * How the vacation's Showcase looks. Images are links, or "local:<id>" for files uploaded on this
+ * device (kept in the browser, not synced: videos and photos are too big for the account).
+ */
+export interface ShowcaseSettings {
+  video: 'home' | 'file' | 'youtube'; // the site's own videos, an uploaded file, or a YouTube video
+  youtube?: string; // link or id
+  videoName?: string; // the uploaded file's name
+  mapImage?: string; // instead of the resort's trail map
+  hotelPin?: { x: number; y: number }; // where we sleep: % across and down the map
+  hotelPhotos?: string[];
+  logos?: Record<string, string>; // airline name → logo, when the automatic one is wrong
 }
 
 export interface Airport {

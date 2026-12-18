@@ -54,3 +54,33 @@
 .animate-fade-up {
   animation: fade-up 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
+
+/* Showcase */
+@keyframes sc-rise {
+  from { opacity: 0; transform: translateY(36px) scale(0.98); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.sc-rise { animation: sc-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes sc-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  70% { opacity: 1; transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.sc-pop { animation: sc-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes sc-drop {
+  0% { opacity: 0; transform: translate(-50%, -260%); }
+  60% { opacity: 1; transform: translate(-50%, -100%); }
+  75% { transform: translate(-50%, -125%); }
+  100% { transform: translate(-50%, -100%); }
+}
+.sc-drop { animation: sc-drop 1s cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+@keyframes sc-pulse {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0.9; }
+  100% { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
+}
+.sc-pulse { animation: sc-pulse 1.8s ease-out infinite; }
+@keyframes sc-kenburns {
+  from { transform: scale(1.02) translate(0, 0); }
+  to { transform: scale(1.14) translate(-2%, -1.5%); }
+}
+.sc-kenburns { animation: sc-kenburns 9s ease-out both; }

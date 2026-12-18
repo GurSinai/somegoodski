@@ -1,4 +1,6 @@
-import { ArrowRight, Check, ClipboardList, FileText, MapPin, Plane, Plus, Search, Star, Trophy, Users, X } from 'lucide-react';
+import { ArrowRight, Check, ClipboardList, FileText, MapPin, Plane, Plus, Search, Sparkles, Star, Trophy, Users, X } from 'lucide-react';
+import Showcase from '../components/showcase/Showcase';
+import ShowcaseSetup from '../components/showcase/ShowcaseSetup';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
@@ -294,6 +296,11 @@ function ExportPanel({ winter, vacation, trips, friends }: { winter: Winter; vac
   const data = useReportData(vacation, plan, friends);
   const exporter = usePdfExport();
   const base = fileSafe(`${vacation.name}-${data?.resort?.name ?? ''}`);
+  const [show, setShow] = useState<'setup' | 'live' | null>(null);
+  const start = () => {
+    document.documentElement.requestFullscreen?.().catch(() => {}); // must start from the click itself
+    setShow('live');
+  };
 
   return (
     <div className="card sticky top-24 p-6">
@@ -308,6 +315,12 @@ function ExportPanel({ winter, vacation, trips, friends }: { winter: Winter; vac
           <p className="mb-5 text-sm text-slate-500">
             {data.resort?.name} · {moneyRange(data.combo.perPerson, currency)} average per person
           </p>
+          <button onClick={() => setShow('setup')}
+            className="group relative mb-2 flex w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-gradient-to-r from-indigo-500 via-sky-500 to-emerald-400 px-5 py-3 font-bold text-white shadow-glow transition hover:scale-[1.02]">
+            <Sparkles size={17} className="transition group-hover:rotate-12" /> Showcase
+          </button>
+          {show === 'setup' && <ShowcaseSetup vacation={vacation} data={data} onClose={() => setShow(null)} onStart={start} />}
+          {show === 'live' && <Showcase vacation={vacation} data={data} onClose={() => setShow(null)} />}
           <Link to={`/w/${winter.id}/v/${vacation.id}/summary`}>
             <Button variant="accent" className="w-full"><ClipboardList size={16} /> Vacation summary</Button>
           </Link>
