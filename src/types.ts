@@ -140,19 +140,6 @@ export interface Resort {
 
 export type Leg = 'outbound' | 'return';
 
-/**
- * A trip's route. Home side: where you leave from and come back to (pre-fills flights).
- * Resort side: where you land and fly home from; set, only flights via them are combined,
- * and different ones mean a transfer at each end. '' = not decided (any airport).
- */
-export interface TripRoute {
-  homeOut: string;
-  landAt: string;
-  leaveFrom: string;
-  homeBack: string;
-}
-
-/** One direction of a flight. */
 export interface FlightOption {
   id: string;
   direction: Leg;
@@ -284,7 +271,6 @@ export interface Trip {
   resortId: string;
   name: string;
   dates: DateRange | null; // prices change with the dates, so every trip has its own
-  route?: TripRoute;
   flights: FlightOption[];
   transfers: TransferOption[];
   hotels: HotelOption[];

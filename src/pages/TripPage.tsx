@@ -75,11 +75,6 @@ export default function TripPage() {
             <div className="mt-2 text-slate-500">{vacation.name} · {formatRange(trip.dates)} · {nightsOf(trip.dates)} nights · {vacation.attendeeIds.length} riders</div>
             <DateRangeFields className="mt-3" value={trip.dates} min={winter.start} max={winter.end} onChange={(dates) => updateTrip(trip.id, { dates })} />
             {busy.length > 0 && <p className="mt-1 text-xs font-semibold text-rose-600">Not free on these dates: {busy.map((f) => f.name).join(', ')}</p>}
-            {trip.route && (trip.route.homeOut || trip.route.landAt || trip.route.leaveFrom) && (
-              <div className="mt-2 text-sm font-semibold text-sky-800">
-                ✈ {trip.route.homeOut || '?'} → {trip.route.landAt || 'any'} · home {trip.route.leaveFrom || trip.route.landAt || 'any'} → {trip.route.homeBack || trip.route.homeOut || '?'}
-              </div>
-            )}
             <div className="mt-3 flex flex-wrap gap-1.5">
               {resort?.airports.map((a) => (
                 <Badge key={a.iata} color="sky"><Plane size={11} /> {a.iata} · {airports.find((x) => x.iata === a.iata)?.city} · {driveTime(a.driveTimeMin)}</Badge>

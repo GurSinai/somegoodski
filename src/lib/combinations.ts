@@ -35,7 +35,7 @@ export interface FriendCost {
 export interface Combo {
   id: string;
   airport: string; // resort-side airport the group lands at
-  leaveAirport: string; // and flies home from (the same unless the route says otherwise)
+  leaveAirport: string; // and flies home from (another one = a transfer at each end)
   outbound: FlightOption | null;
   ret: FlightOption | null;
   transfer: TransferOption | null; // from the airport you land at (the whole round trip when you leave from the same one)
@@ -197,10 +197,8 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
   const skiDays = skiDaysOf(trip.dates);
   const days = vacationDaysOf(trip);
 
-  // the route's resort-side airports limit which flights are combined
-  const route = trip.route;
-  const outs = trip.flights.filter((f) => f.direction === 'outbound' && (!route?.landAt || f.airport === route.landAt));
-  const rets = trip.flights.filter((f) => f.direction === 'return' && (!route?.leaveFrom || f.airport === route.leaveFrom));
+  const outs = trip.flights.filter((f) => f.direction === 'outbound');
+  const rets = trip.flights.filter((f) => f.direction === 'return');
   if (!outs.length && !rets.length) return [];
 
   // per-friend costs that don't depend on the combination
@@ -229,8 +227,8 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
   const combos: Combo[] = [];
   for (const outbound of outs.length ? outs : [null]) {
     for (const ret of rets.length ? rets : [null]) {
-      const airport = outbound?.airport ?? route?.landAt ?? ret!.airport;
-      const leaveAirport = ret?.airport ?? route?.leaveFrom ?? airport;
+      const airport = (outbound ?? ret)!.airport;
+      const leaveAirport = ret?.airport ?? airport;
       const openJaw = leaveAirport !== airport;
       const at = (iata: string) => { const l = trip.transfers.filter((t) => t.airport === iata); return l.length ? l : [null]; };
       for (const transfer of at(airport)) {

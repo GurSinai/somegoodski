@@ -6,10 +6,10 @@ import { askLabels, gearLabel, liftLabel, stayLabel, transferLabel } from '../li
 import { cx, money, moneyRange } from '../lib/util';
 import { useResort, useStore } from '../store/useStore';
 import { symbolOf } from '../lib/fx';
-import type { Currency, Expense, Leg, PricedTrip, TripRoute, WinterFriend } from '../types';
+import type { Currency, Expense, Leg, PricedTrip, WinterFriend } from '../types';
 import { blankExpense, blankFlight, blankHotel, blankPass, blankShop, blankTransfer, type AnyOption, type OptionKind } from './OptionForms';
 import { lessonDaysLabel, lessonTitle } from './LessonEditor';
-import { Avatar, Badge, Field } from './ui';
+import { Avatar, Badge } from './ui';
 
 export type EditFn = (kind: OptionKind, option: AnyOption, isNew: boolean) => void;
 interface TabProps {
@@ -31,29 +31,27 @@ export function FlightsTab({ trip, friends, edit }: TabProps) {
   const m = (n: number) => money(n, currency);
   const resortAirports = resort?.airports ?? [];
 
-  const route = trip.route;
   const column = (leg: Leg) => {
     const list = trip.flights.filter((f) => f.direction === leg);
-    const pick = leg === 'outbound' ? route?.landAt : route?.leaveFrom;
-    const home = (leg === 'outbound' ? route?.homeOut : route?.homeBack || route?.homeOut) ?? '';
+    // new flights start from the home airport used last
+    const home = [...list, ...trip.flights].reverse().find((f) => f.homeCity)?.homeCity ?? '';
     return (
       <div>
         <h3 className="mb-3 flex items-center gap-2 text-lg font-bold">
           {leg === 'outbound' ? '🛫 Departure' : '🛬 Return'} <span className="text-sm font-medium text-slate-400">{list.length}</span>
         </h3>
         <div className="space-y-5">
-          {[...resortAirports].sort((a, b) => Number(b.iata === pick) - Number(a.iata === pick)).map((ra) => (
-            <div key={ra.iata} className={cx(pick && ra.iata !== pick && 'opacity-45')}>
+          {resortAirports.map((ra) => (
+            <div key={ra.iata}>
               <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
                 <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">{ra.iata}</span>
                 <span className="font-semibold text-slate-600">{airports.find((a) => a.iata === ra.iata)?.city}</span>
                 <span className="text-xs text-slate-400">{driveTime(ra.driveTimeMin)} to resort</span>
-                {pick && ra.iata !== pick && <span className="text-xs font-semibold text-slate-400">not on your route</span>}
               </div>
               <div className="space-y-2">
                 {list.filter((f) => f.airport === ra.iata).map((f) => (
                   <OptionCard key={f.id} origin={f.currency} onClick={() => edit('flights', f, false)} link={f.link} notes={f.notes}
-                    title={`${f.airline || 'Flight'}${f.homeCity ? (leg === 'outbound' ? ` from ${f.homeCity}` : ` to ${f.homeCity}`) : ''}`}
+                    title={`${f.airline || 'Flight'} · ${leg === 'outbound' ? `${f.homeCity || '?'} → ${f.airport}` : `${f.airport} → ${f.homeCity || '?'}`}`}
                     detail={flightWhen(f)}
                     price={m(f.pricePerPerson)}
                     priceSub={`🎒 one way${f.trolleyPrice ? ` · 🧳 +${m(f.trolleyPrice)}` : ''}${f.checkedPrice ? ` · 🛄 +${m(f.checkedPrice)}` : ''}`}
@@ -87,7 +85,6 @@ export function FlightsTab({ trip, friends, edit }: TabProps) {
 
   return (
     <div className="space-y-8">
-      <RouteCard trip={trip} />
       {resortAirports.length === 0 && <div className="card p-6 text-center text-sm text-slate-500">This resort has no airports yet. Add them on the resort page.</div>}
       <div className="grid gap-8 lg:grid-cols-2">
         {column('outbound')}
@@ -122,37 +119,6 @@ export function FlightsTab({ trip, friends, edit }: TabProps) {
 
 /* ───────────────────────── Transfers & hotels ───────────────────────── */
 
-/** Where the trip flies from and to: pre-fills flights and decides which ones are combined. */
-function RouteCard({ trip }: { trip: PricedTrip }) {
-  const resort = useResort(trip.resortId);
-  const airports = useStore((s) => s.airports);
-  const updateTrip = useStore((s) => s.updateTrip);
-  const route: TripRoute = { homeOut: '', landAt: '', leaveFrom: '', homeBack: '', ...trip.route };
-  const set = (patch: Partial<TripRoute>) => updateTrip(trip.id, { route: { ...route, ...patch } });
-  const code = (v: string) => v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-  const resortSide = (value: string, onChange: (v: string) => void) => (
-    <select className={cx('input', value && 'border-sky-300 bg-sky-50/60 font-semibold text-sky-800')} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">Any airport</option>
-      {(resort?.airports ?? []).map((a) => <option key={a.iata} value={a.iata}>{a.iata} · {airports.find((x) => x.iata === a.iata)?.city ?? ''}</option>)}
-    </select>
-  );
-  const openJaw = route.landAt && route.leaveFrom && route.landAt !== route.leaveFrom;
-  return (
-    <section className="card p-5">
-      <h3 className="text-lg font-bold">Route</h3>
-      <p className="mb-4 text-sm text-slate-500">Where you fly from and to on this trip. Home airports fill in new flights; picking the resort-side airports compares only flights through them.</p>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Field label="🛫 Leave home from"><input className="input uppercase" value={route.homeOut} onChange={(e) => set({ homeOut: code(e.target.value) })} placeholder="e.g. TLV" /></Field>
-        <Field label="Land at">{resortSide(route.landAt, (landAt) => set({ landAt, leaveFrom: route.leaveFrom || landAt }))}</Field>
-        <Field label="🛬 Fly home from">{resortSide(route.leaveFrom, (leaveFrom) => set({ leaveFrom }))}</Field>
-        <Field label="Back home to"><input className="input uppercase" value={route.homeBack} onChange={(e) => set({ homeBack: code(e.target.value) })} placeholder={route.homeOut || 'e.g. TLV'} /></Field>
-      </div>
-      {openJaw && <p className="mt-3 text-xs font-semibold text-sky-700">Different airports: each plan includes a transfer from {route.landAt} and one to {route.leaveFrom}.</p>}
-      <p className="mt-2 text-xs text-slate-400">Need an airport that isn’t listed? Add it on the resort page.</p>
-    </section>
-  );
-}
-
 export function TransfersTab({ trip, edit }: TabProps) {
   const resort = useResort(trip.resortId);
   const airports = useStore((s) => s.airports);
@@ -160,18 +126,19 @@ export function TransfersTab({ trip, edit }: TabProps) {
   const ec = useStore((s) => s.settings.entryCurrency);
   const m = (n: number) => money(n, currency);
   const people = Math.max(1, trip.attendeeIds.length);
-  const { landAt = '', leaveFrom = '' } = trip.route ?? {};
-  const used = [landAt, leaveFrom].filter(Boolean);
-  const openJaw = landAt && leaveFrom && landAt !== leaveFrom;
+  // landing at one airport and flying home from another: a transfer at each end
+  const landAt = [...new Set(trip.flights.filter((f) => f.direction === 'outbound').map((f) => f.airport))];
+  const leaveFrom = [...new Set(trip.flights.filter((f) => f.direction === 'return').map((f) => f.airport))];
+  const openJaw = landAt.length > 0 && leaveFrom.length > 0 && (landAt.length > 1 || leaveFrom.length > 1 || landAt[0] !== leaveFrom[0]);
   return (
     <div className="space-y-7">
       {openJaw && (
         <p className="rounded-2xl bg-sky-50 px-4 py-2.5 text-xs text-sky-800">
-          You land at <b>{landAt}</b> and fly home from <b>{leaveFrom}</b>: add a transfer at each. Turn on <b>Price is one way</b> for one-way prices; round-trip prices are halved.
+          Your flights land at <b>{landAt.join(', ')}</b> and leave from <b>{leaveFrom.join(', ')}</b>. When the two differ, a plan takes a transfer at each end: turn on <b>Price is one way</b> for one-way prices; round-trip prices are halved.
         </p>
       )}
-      {[...(resort?.airports ?? [])].sort((a, b) => Number(used.includes(b.iata)) - Number(used.includes(a.iata))).map((ra) => (
-        <div key={ra.iata} className={cx(used.length > 0 && !used.includes(ra.iata) && 'opacity-45')}>
+      {(resort?.airports ?? []).map((ra) => (
+        <div key={ra.iata}>
           <div className="mb-3 flex items-center gap-2">
             <span className="rounded-lg bg-slate-900 px-2 py-0.5 text-sm font-bold text-white">{ra.iata}</span>
             <span className="text-sm font-semibold text-slate-700">{airports.find((a) => a.iata === ra.iata)?.name}</span>
@@ -185,9 +152,9 @@ export function TransfersTab({ trip, edit }: TabProps) {
                   {t.provider && <Badge>{t.provider}</Badge>}
                   {gasPerVehicle(t) > 0 && <Badge color="amber">⛽ {m(gasPerVehicle(t))} gas / car</Badge>}
                 </>}
-                price={m(transferCost(t, people, openJaw ? 1 : 2))}
+                price={m(transferCost(t, people, 2))}
                 unit={gasPerVehicle(t) > 0 ? 'per person incl. gas' : 'per person'}
-                priceSub={`${t.pricing === 'per-vehicle' ? `${m(t.price)} per vehicle` : `${m(t.price)} per person`}${t.oneWay ? ' one way' : ' round trip'}${t.pricing === 'per-vehicle' || gasPerVehicle(t) > 0 ? ` · ${vehiclesNeeded(t, people)} × ${t.vehicleCapacity}-seat for ${people}` : ''}${openJaw ? ' · counted one way' : t.oneWay ? ' · ×2 for both ways' : ''}`}
+                priceSub={`${t.pricing === 'per-vehicle' ? `${m(t.price)} per vehicle` : `${m(t.price)} per person`}${t.oneWay ? ' one way' : ' round trip'}${t.pricing === 'per-vehicle' || gasPerVehicle(t) > 0 ? ` · ${vehiclesNeeded(t, people)} × ${t.vehicleCapacity}-seat for ${people}` : ''}${t.oneWay ? ' · ×2 when used both ways' : ''}`}
               />
             ))}
             <AddTile onClick={() => edit('transfers', blankTransfer(ra.iata, ec), true)} label={`Add transfer via ${ra.iata}`} />

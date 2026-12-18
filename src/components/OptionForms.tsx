@@ -127,11 +127,17 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
               onChange={(direction) => set({ direction })}
               options={[{ value: 'outbound', label: '🛫 Departure' }, { value: 'return', label: '🛬 Return' }]}
             />
-            {airportPicker(f.airport, out ? 'Lands at' : 'Departs from')}
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Airline"><input className="input" autoFocus value={f.airline} onChange={(e) => set({ airline: e.target.value })} placeholder="e.g. EasyJet" /></Field>
-              <Field label={out ? 'Flying from' : 'Flying to'}><input className="input" value={f.homeCity} onChange={(e) => set({ homeCity: e.target.value })} placeholder="e.g. TLV" /></Field>
-            </div>
+            <Field label="Airline"><input className="input" autoFocus value={f.airline} onChange={(e) => set({ airline: e.target.value })} placeholder="e.g. EasyJet" /></Field>
+            {(() => {
+              const home = (label: string) => (
+                <Field label={label}>
+                  <input className="input max-w-[11rem] uppercase" value={f.homeCity} onChange={(e) => set({ homeCity: e.target.value.toUpperCase() })} placeholder="e.g. TLV" />
+                </Field>
+              );
+              return out
+                ? <>{home('From')}{airportPicker(f.airport, 'To')}</>
+                : <>{airportPicker(f.airport, 'From')}{home('To')}</>;
+            })()}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
               <div className="col-span-2 sm:col-span-1"><Field label="Date"><input type="date" className="input px-2.5" value={f.date ?? ''} onChange={(e) => set({ date: e.target.value || undefined })} /></Field></div>
               <Field label="Takes off"><input type="time" className="input px-2.5" value={f.departTime ?? ''} onChange={(e) => set({ departTime: e.target.value })} /></Field>
