@@ -246,6 +246,13 @@ function GearPicker({ gear, onChange, ask, asked }: { gear: GearNeeds; onChange:
             </button>
           ))}
         </div>
+        {gear.pieces.includes('goggles') && (
+          <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+            <input type="checkbox" className="h-4 w-4 accent-sky-600" checked={Boolean(gear.glasses)}
+              onChange={(e) => onChange({ ...gear, glasses: e.target.checked || undefined }, 'pieces')} />
+            👓 Wears glasses: rent goggles that fit over them
+          </label>
+        )}
       </div>
     </div>
   );

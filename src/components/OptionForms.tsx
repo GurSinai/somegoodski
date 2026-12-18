@@ -352,7 +352,8 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
                       min={0}
                       className="input w-24 py-1.5 text-right"
                       value={s.prices[row.key] ?? ''}
-                      placeholder="–"
+                      placeholder={row.key === 'goggles-otg' && s.prices.goggles !== undefined ? String(s.prices.goggles) : '–'}
+                      title={row.key === 'goggles-otg' ? 'Empty: same as goggles' : undefined}
                       onChange={(e) => setPrice(row.key, e.target.value)}
                     />
                   </label>

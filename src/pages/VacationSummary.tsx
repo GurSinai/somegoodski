@@ -5,7 +5,7 @@ import { lessonDaysLabel, lessonTitle } from '../components/LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
 import { FriendReport, GroupReport } from '../components/Reports';
 import { Avatar, Badge, Button, Mountains, Stat } from '../components/ui';
-import { gasPerVehicle, vehiclesNeeded, type Combo, type FriendCost, transferCost } from '../lib/combinations';
+import { gasPerVehicle, vehiclesNeeded, type Combo, type FriendCost, transferCost, gearKeys } from '../lib/combinations';
 import { flightWhen, formatRange, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, statusOf, transferLabel, comboTransferLabel } from '../lib/labels';
 import { fileSafe } from '../lib/pdf';
@@ -376,7 +376,7 @@ function RiderView({ friend: f, cost: c, combo, onPdf, exporter }: {
     ...(combo.transfer ? [{ icon: '🚐', label: 'Transfer', title: combo.leaveAirport !== combo.airport ? comboTransferLabel(combo) : `${transferLabel(combo.transfer.type)}${combo.transfer.provider ? ` · ${combo.transfer.provider}` : ''}`, detail: gasPerVehicle(combo.transfer) ? 'Includes your share of gas' : undefined, amount: m(c.transfer) }] : []),
     ...(h ? [{ icon: '🏨', label: 'Stay', title: h.name || 'Hotel', detail: [stayLabel(h.type), h.rating ? '★'.repeat(h.rating) : '', liftLabel(h)].filter(Boolean).join(' · '), amount: m(c.hotel) }] : []),
     ...(c.pass ? [{ icon: '🎟️', label: 'Ski pass', title: c.pass.name, amount: m(c.skiPass) }] : []),
-    ...(c.quote && c.rental ? [{ icon: '🎿', label: 'Rental', title: c.quote.shop.name, detail: [f.gear.equipment && (f.sport === 'snowboard' ? 'Snowboard' : 'Skis'), ...f.gear.pieces.map((p) => gearLabel(p))].filter(Boolean).join(' · '), amount: m(c.rental) }] : []),
+    ...(c.quote && c.rental ? [{ icon: '🎿', label: 'Rental', title: c.quote.shop.name, detail: [f.gear.equipment && (f.sport === 'snowboard' ? 'Snowboard' : 'Skis'), ...gearKeys(f).filter((k) => !k.startsWith('equipment')).map((k) => gearLabel(k))].filter(Boolean).join(' · '), amount: m(c.rental) }] : []),
     ...c.lessonLines.map((l) => ({ icon: '🎓', label: 'Lesson', title: `${lessonTitle(l.lesson)} · ${l.shop.name}`, detail: lessonDaysLabel(l.lesson), amount: m(l.amount) })),
     ...c.expenseLines.map((l) => ({ icon: '💸', label: 'Expense', title: l.expense.name, detail: l.expense.split === 'shared' ? 'Your share' : undefined, amount: mr(l.amount) })),
   ];

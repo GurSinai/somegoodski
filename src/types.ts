@@ -21,6 +21,7 @@ export type GearPiece = 'boots' | 'helmet' | 'gloves' | 'jacket' | 'pants' | 'go
 export interface GearNeeds {
   equipment: GearTier | null; // skis or snowboard, whichever they ride
   pieces: GearPiece[];
+  glasses?: boolean; // wears glasses: rented goggles must fit over them (OTG)
 }
 
 /** Choices you still need to ask a rider about. Until then the current choice is the guess used for prices. */
@@ -214,7 +215,7 @@ export interface SkiPassOption {
 }
 
 /** Price keys a shop can list: "equipment:intermediate", "boots", "helmet", … */
-export type GearPriceKey = `equipment:${GearTier}` | GearPiece;
+export type GearPriceKey = `equipment:${GearTier}` | GearPiece | 'goggles-otg'; // goggles that fit over glasses
 
 /**
  * A lesson a ski store offers. Group lessons cost each rider the per-person price.

@@ -88,6 +88,9 @@ export const GEAR_PIECES: { value: GearPiece; label: string; emoji: string }[] =
 /** Every price a shop can list, in display order. */
 export const GEAR_PRICE_ROWS: { key: GearPriceKey; label: string }[] = [
   ...GEAR_TIERS.map((t) => ({ key: `equipment:${t.value}` as GearPriceKey, label: `Ski / Snowboard · ${t.label}` })),
-  ...GEAR_PIECES.map((p) => ({ key: p.value as GearPriceKey, label: p.label })),
+  ...GEAR_PIECES.flatMap((p) => [
+    { key: p.value as GearPriceKey, label: p.label },
+    ...(p.value === 'goggles' ? [{ key: 'goggles-otg' as GearPriceKey, label: 'Goggles over glasses' }] : []),
+  ]),
 ];
 export const gearLabel = (key: GearPriceKey | 'lessons') => (key === 'lessons' ? 'lessons' : GEAR_PRICE_ROWS.find((r) => r.key === key)?.label ?? key);

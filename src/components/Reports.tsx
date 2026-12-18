@@ -1,3 +1,4 @@
+import { gearKeys } from '../lib/combinations';
 import { format } from 'date-fns';
 import type { ReactNode } from 'react';
 import type { Combo, FriendCost } from '../lib/combinations';
@@ -103,7 +104,7 @@ function planItems(data: ReportData, c: FriendCost | null): PlanItem[] {
   if (c?.pass) items.push({ label: 'Ski pass', color: COST_COLORS.liftPass, title: c.pass.name, lines: [c.pass.basis === 'per-day' ? `${skiDaysOf(data.dates)} ski days` : 'Whole stay'], price: m(c.skiPass) });
   if (c?.quote && c.rental > 0) {
     const f = data.friends.find((x) => x.id === c.friendId)!;
-    items.push({ label: 'Rental', color: COST_COLORS.extras, title: c.quote.shop.name, lines: [[f.gear.equipment && (f.sport === 'snowboard' ? 'snowboard' : 'skis'), ...f.gear.pieces.map((p) => gearLabel(p).toLowerCase())].filter(Boolean).join(', ')], price: m(c.rental) });
+    items.push({ label: 'Rental', color: COST_COLORS.extras, title: c.quote.shop.name, lines: [[f.gear.equipment && (f.sport === 'snowboard' ? 'snowboard' : 'skis'), ...gearKeys(f).filter((k) => !k.startsWith('equipment')).map((k) => gearLabel(k).toLowerCase())].filter(Boolean).join(', ')], price: m(c.rental) });
   }
   for (const l of c?.lessonLines ?? []) {
     items.push({ label: 'Lesson', color: COST_COLORS.extras, title: `${lessonTitle(l.lesson)} · ${l.shop.name}`, lines: [lessonDaysLabel(l.lesson), l.lesson.notes], price: m(l.amount) });

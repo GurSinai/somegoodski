@@ -92,8 +92,15 @@ export function passFor(trip: PricedTrip, friendId: string): SkiPassOption | nul
 
 /** Price keys of everything a friend needs to rent. */
 export function gearKeys(f: WinterFriend): GearPriceKey[] {
-  return [...(f.gear.equipment ? [`equipment:${f.gear.equipment}` as GearPriceKey] : []), ...f.gear.pieces];
+  return [
+    ...(f.gear.equipment ? [`equipment:${f.gear.equipment}` as GearPriceKey] : []),
+    ...f.gear.pieces.map((p): GearPriceKey => (p === 'goggles' && f.gear.glasses ? 'goggles-otg' : p)),
+  ];
 }
+
+/** A store's price for an item; over-glasses goggles fall back to its goggles price when not listed separately. */
+const itemPrice = (shop: RentalShop, key: GearPriceKey) =>
+  shop.prices[key] ?? (key === 'goggles-otg' ? shop.prices.goggles : undefined);
 
 /** Gear rental at one store. */
 export function shopQuote(shop: RentalShop, f: WinterFriend, skiDays: number): ShopQuote {
@@ -101,7 +108,7 @@ export function shopQuote(shop: RentalShop, f: WinterFriend, skiDays: number): S
   const missing: GearPriceKey[] = [];
   let rental = 0;
   for (const key of gearKeys(f)) {
-    const p = shop.prices[key];
+    const p = itemPrice(shop, key);
     if (p === undefined || p === null) missing.push(key);
     else rental += p * mult;
   }

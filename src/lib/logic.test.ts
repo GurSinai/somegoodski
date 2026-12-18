@@ -114,6 +114,17 @@ describe('cost math', () => {
     expect(shopQuote(trip.shops[1], riders[0], 6)).toMatchObject({ rental: 150, missing: ['helmet'] });
   });
 
+  it('rents goggles that fit over glasses, at the goggles price unless listed separately', () => {
+    const goggles = (glasses: boolean) => friend('g', [], { gear: { equipment: null, pieces: ['goggles'], glasses } });
+    const plain = { ...trip.shops[0], prices: { goggles: 6 } };
+    expect(shopQuote(plain, goggles(false), 6)).toMatchObject({ rental: 36, missing: [] });
+    expect(shopQuote(plain, goggles(true), 6)).toMatchObject({ rental: 36, missing: [] });
+    const otg = { ...plain, prices: { goggles: 6, 'goggles-otg': 9 } };
+    expect(shopQuote(otg, goggles(true), 6).rental).toBe(54);
+    expect(shopQuote(otg, goggles(false), 6).rental).toBe(36);
+    expect(shopQuote({ ...plain, prices: {} }, goggles(true), 6).missing).toEqual(['goggles-otg']);
+  });
+
   it('prices group lessons per rider and splits private lessons between riders', () => {
     const group = lesson('group', 3, 60, []);
     expect(lessonShare(group, 1)).toBe(180);
