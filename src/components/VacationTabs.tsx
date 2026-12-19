@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronRight, ClipboardList, Mountain, Pencil, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronRight, ClipboardList, Copy, Mountain, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { stopSharing } from '../collab/engine';
@@ -66,6 +66,16 @@ export default function VacationHeader({ winter, vacation, active }: { winter: W
                 </button>
               ))}
             </div>
+            <button
+              className="rounded-full p-2 text-white/70 hover:bg-white/20 hover:text-white"
+              title="Duplicate vacation (with its resorts, options and choices)"
+              onClick={() => {
+                const copy = useStore.getState().duplicateVacation(vacation.id);
+                if (copy) navigate(`/w/${winter.id}/v/${copy}`);
+              }}
+            >
+              <Copy size={16} />
+            </button>
             <button
               className="rounded-full p-2 text-white/70 hover:bg-white/20 hover:text-white"
               title="Delete vacation"

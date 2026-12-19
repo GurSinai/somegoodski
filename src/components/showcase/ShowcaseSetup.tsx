@@ -19,7 +19,11 @@ async function storeImage(file: File): Promise<string> {
   await putFile(`img:${id}`, file);
   return `local:${id}`;
 }
-const forget = (src: string | undefined) => { const k = src && localKey(src); if (k) deleteFile(k).catch(() => {}); };
+/** True when another vacation's Showcase (a duplicate) still uses this file. */
+const usedElsewhere = (needle: string, vacationId: string) =>
+  useStore.getState().vacations.some((v) => v.id !== vacationId && v.showcase && JSON.stringify(v.showcase).includes(needle));
+let current = ''; // the vacation whose setup is open
+const forget = (src: string | undefined) => { const k = src && localKey(src); if (k && !usedElsewhere(src, current)) deleteFile(k).catch(() => {}); };
 
 function Section({ icon: Icon, title, hint, children }: { icon: typeof Film; title: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -80,7 +84,7 @@ function TrackPicker({ vacation, s, set }: { vacation: Vacation; s: ShowcaseSett
     const t: MusicFile = { id: uid(), name, size: f.size };
     await keepTrack(t.id, f);
     set({ musicFile: t, musicName: undefined });
-    void forgetTrack(old);
+    if (old && !usedElsewhere(old.id, vacation.id)) void forgetTrack(old);
     if (legacy) void deleteFile(legacy).catch(() => {});
     if (signed) await upload(t);
   };
@@ -118,6 +122,7 @@ const getLegacy = (key: string) => getFile(key).catch(() => undefined);
 export default function ShowcaseSetup({ vacation, data: d, onClose, onStart }: { vacation: Vacation; data: ReportData; onClose: () => void; onStart: () => void }) {
   const updateVacation = useStore((s) => s.updateVacation);
   const s = showcaseOf(vacation);
+  current = vacation.id;
   const set = (patch: Partial<ShowcaseSettings>) => updateVacation(vacation.id, { showcase: { ...showcaseOf(useStore.getState().vacations.find((v) => v.id === vacation.id) ?? vacation), ...patch } });
   const [busy, setBusy] = useState(false);
   const yt = youtubeId(s.youtube);

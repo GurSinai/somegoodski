@@ -316,3 +316,31 @@ describe('resort index', () => {
     }
   });
 });
+
+describe('duplicating a vacation', () => {
+  it('copies the vacation and its resorts with new ids, keeping the choices linked', async () => {
+    const { useStore } = await import('../store/useStore');
+    const st = useStore.getState();
+    const w = st.createWinter(2031);
+    const vid = useStore.getState().createVacation(w, { start: '2031-01-04', end: '2031-01-11' });
+    useStore.getState().updateVacation(vid, { name: 'Jan', status: 'booked', plannerNote: 'Bring snacks' });
+    const tA = useStore.getState().createTrip(vid, useStore.getState().resorts[0].id);
+    const tB = useStore.getState().createTrip(vid, useStore.getState().resorts[1].id);
+    useStore.getState().updateTrip(tB, { selectedComboId: 'f1|f2|t1|h1', passChoice: { x: 'none' } });
+    useStore.getState().updateVacation(vid, { selectedTripId: tB });
+
+    const copyId = useStore.getState().duplicateVacation(vid)!;
+    const s = useStore.getState();
+    const copy = s.vacations.find((v) => v.id === copyId)!;
+    const copyTrips = s.trips.filter((t) => t.vacationId === copyId);
+    expect(copy).toMatchObject({ name: 'Jan (copy)', status: 'planning', plannerNote: 'Bring snacks', winterId: w, dates: { start: '2031-01-04', end: '2031-01-11' } });
+    expect(copyTrips).toHaveLength(2);
+    expect(copyTrips.map((t) => t.id)).not.toContain(tA);
+    const chosen = copyTrips.find((t) => t.id === copy.selectedTripId)!;
+    expect(chosen.selectedComboId).toBe('f1|f2|t1|h1');
+    // a deep copy: changing the copy leaves the original alone
+    useStore.getState().updateTrip(chosen.id, { passChoice: { x: 'p1' } });
+    expect(useStore.getState().trips.find((t) => t.id === tB)!.passChoice).toEqual({ x: 'none' });
+    expect(s.vacations.findIndex((v) => v.id === copyId)).toBe(s.vacations.findIndex((v) => v.id === vid) + 1);
+  });
+});

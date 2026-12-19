@@ -32,6 +32,8 @@ interface Actions {
   createVacation: (winterId: string, dates?: DateRange | null) => string;
   updateVacation: (id: string, patch: Partial<Vacation>) => void;
   removeVacation: (id: string) => void;
+  /** A copy of the vacation with all its resorts, options and choices; returns the copy's id. */
+  duplicateVacation: (id: string) => string | null;
   setLuggage: (vacationId: string, luggage: LuggageItem[]) => void;
   // people in a vacation: your friends route to the roster, guests to the vacation
   addToVacation: (vacationId: string, friendIds: string[]) => void;
@@ -208,6 +210,28 @@ export const useStore = create<Store>()(
         return vacation.id;
       },
       updateVacation: (id, patch) => set((s) => ({ vacations: mapById(s.vacations, id, (v) => ({ ...v, ...patch })) })),
+      duplicateVacation: (id) => {
+        const s = get();
+        const v = s.vacations.find((x) => x.id === id);
+        if (!v) return null;
+        const now = new Date().toISOString();
+        const copy: Vacation = structuredClone({ ...v, id: uid(), name: `${v.name} (copy)`, status: 'planning' as const, createdAt: now });
+        // the resorts get new ids; options inside them keep theirs (they only mean something within their trip)
+        const tripIds = new Map<string, string>();
+        const trips = s.trips.filter((t) => t.vacationId === id).map((t) => {
+          const tripId = uid();
+          tripIds.set(t.id, tripId);
+          return structuredClone({ ...t, id: tripId, vacationId: copy.id, createdAt: now });
+        });
+        copy.selectedTripId = v.selectedTripId ? tripIds.get(v.selectedTripId) ?? null : null;
+        set((st) => {
+          const at = st.vacations.findIndex((x) => x.id === id);
+          const vacations = [...st.vacations];
+          vacations.splice(at + 1, 0, copy); // right after the original
+          return { vacations, trips: [...st.trips, ...trips] };
+        });
+        return copy.id;
+      },
       removeVacation: (id) =>
         set((s) => ({ vacations: s.vacations.filter((v) => v.id !== id), trips: s.trips.filter((t) => t.vacationId !== id) })),
       setLuggage: (vacationId, luggage) => set((s) => ({ vacations: mapById(s.vacations, vacationId, (v) => ({ ...v, luggage })) })),
