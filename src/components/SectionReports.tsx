@@ -13,6 +13,7 @@ import { lessonDaysLabel, lessonFacts, lessonTitle } from './LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport } from './PdfExport';
 import { Block, Dim, DocHeader, DocSheet, type Col, type Row } from './PdfTemplate';
 import RentalByPerson from './RentalByPerson';
+import StoreLinks from './StoreLinks';
 import StorePriceSheet from './StorePriceSheet';
 import { Button, Drawer, Segmented } from './ui';
 
@@ -469,7 +470,7 @@ function LessonsBlock({ data, lessons }: { data: SectionData; lessons: StoreLess
             const each = shownPrice(l, riders.length);
             return {
               key: `${s.id}-${l.id}`,
-              cells: [<><span className="font-semibold">{lessonTitle(l)}</span><Dim> · {[lessonDaysLabel(l), lessonFacts(l)].filter(Boolean).join(' · ')}</Dim></>, s.name, riders.map((id) => data.friends.find((f) => f.id === id)?.name).filter(Boolean).join(', ') || '–', each === null ? 'on request' : `${l.priceType === 'from' ? 'from ' : ''}${m(each)}${l.type === 'private' && !riders.length ? ' whole lesson' : ''}${l.per !== 'course' && !l.dates.length ? ' / day' : ''}`],
+              cells: [<><span className="font-semibold">{lessonTitle(l)}</span><Dim> · {[lessonDaysLabel(l), lessonFacts(l)].filter(Boolean).join(' · ')}</Dim></>, <>{s.name}<StoreLinks shop={s} className="block" /></>, riders.map((id) => data.friends.find((f) => f.id === id)?.name).filter(Boolean).join(', ') || '–', each === null ? 'on request' : `${l.priceType === 'from' ? 'from ' : ''}${m(each)}${l.type === 'private' && !riders.length ? ' whole lesson' : ''}${l.per !== 'course' && !l.dates.length ? ' / day' : ''}`],
             };
           })} />
   );

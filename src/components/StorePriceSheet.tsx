@@ -5,6 +5,7 @@ import { cx, money } from '../lib/util';
 import type { RentalShop, Sport } from '../types';
 import { COST_COLORS } from './CostBar';
 import { Band, Dim } from './PdfTemplate';
+import StoreLinks from './StoreLinks';
 
 const PAD = 'py-1.5 [.pdf-render_&]:pb-2.5 [.pdf-render_&]:pt-0.5'; // exported text sits a little low
 const SHORT: Record<string, string> = { basic: 'Basic', intermediate: 'Interm.', advanced: 'Advanced', offpiste: 'Off-piste' };
@@ -41,7 +42,7 @@ export default function StorePriceSheet({ shops, sport, skiDays, currency }: { s
         <tbody>
           {rows.map((r) => (
             <tr key={r.shop.id} className="border-t border-slate-100">
-              <td className={cx('px-3 text-[11px] font-semibold leading-tight', PAD)}>{r.shop.name}</td>
+              <td className={cx('px-3 text-[11px] font-semibold leading-tight', PAD)}>{r.shop.name}<StoreLinks shop={r.shop} className="block" /></td>
               {r.prices.map((p, i) => (
                 <td key={keys[i]} className={cx('whitespace-nowrap px-1 text-right', PAD, p === lowest[i] && rows.length > 1 && 'font-extrabold text-emerald-600')}>
                   {p === null ? <span className="font-extrabold text-red-500">✕</span> : p === 0 ? <Dim>incl.</Dim> : m(p)}

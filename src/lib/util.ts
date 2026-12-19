@@ -40,6 +40,9 @@ export function moneyRange(r: Range, currency: string): string {
 
 /** A pasted booking link, shortened to its site for display: "goldcar.es". */
 export const isLink = (s: string) => /^https?:\/\//i.test(s.trim());
+/** Where a place opens on Google Maps: the link in the text (phones share "name + link"), or else a search for the address typed. */
+export const mapsUrl = (place: string) =>
+  place.match(/https?:\/\/\S+/i)?.[0] ?? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.trim())}`;
 export const linkSite = (url: string) => {
   try { return new URL(url.trim()).hostname.replace(/^www\./, ''); } catch { return 'link'; }
 };

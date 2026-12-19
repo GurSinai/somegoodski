@@ -5,6 +5,7 @@ import { money } from '../lib/util';
 import type { WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
 import { Band, Dim, Dot } from './PdfTemplate';
+import StoreLinks from './StoreLinks';
 
 // exported text sits a little low, so there it gets less room above and more below
 const PAD = 'py-2.5 [.pdf-render_&]:pb-4 [.pdf-render_&]:pt-1';
@@ -31,7 +32,7 @@ export default function RentalByPerson({ title, riders, currency }: { title: str
               return (
                 <div key={s.id} className={`${PAD} ${j ? 'border-t border-slate-200' : ''}`}>
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="font-bold"><Dot color={colorOf(s.id)} />{s.name}</span>
+                    <span className="font-bold"><Dot color={colorOf(s.id)} />{s.name}<StoreLinks shop={s} className="ml-2" /></span>
                     {quote.shops.length > 1 && <span className="font-extrabold">{m(items.reduce((sum, x) => sum + x.price, 0))}</span>}
                   </div>
                   {items.map((x) => (

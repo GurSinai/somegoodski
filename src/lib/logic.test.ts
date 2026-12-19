@@ -6,6 +6,7 @@ import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerV
 import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
 import { findStores, storeSheet } from './stores';
+import { mapsUrl } from './util';
 import { copyLesson, filterLessons, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
 
 const friend = (id: string, days: string[], extra: Partial<WinterFriend> = {}): WinterFriend => ({ ...newFriend(0, { id, name: id }), availability: days, budget: 0, ...extra });
@@ -517,5 +518,13 @@ describe('duplicating a vacation', () => {
     useStore.getState().updateTrip(chosen.id, { passChoice: { x: 'p1' } });
     expect(useStore.getState().trips.find((t) => t.id === tB)!.passChoice).toEqual({ x: 'none' });
     expect(s.vacations.findIndex((v) => v.id === copyId)).toBe(s.vacations.findIndex((v) => v.id === vid) + 1);
+  });
+});
+
+describe('store location', () => {
+  it('opens the link pasted, alone or with the name phones add, and searches for an address', () => {
+    expect(mapsUrl('https://maps.app.goo.gl/abc')).toBe('https://maps.app.goo.gl/abc');
+    expect(mapsUrl('Killy Sport https://maps.app.goo.gl/abc')).toBe('https://maps.app.goo.gl/abc');
+    expect(mapsUrl(' 26 Place des Dolomites, Val & Co ')).toBe('https://www.google.com/maps/search/?api=1&query=26%20Place%20des%20Dolomites%2C%20Val%20%26%20Co');
   });
 });

@@ -1,10 +1,10 @@
-import { AlertTriangle, Check, ChevronDown, ExternalLink, PiggyBank, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ExternalLink, MapPin, PiggyBank, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
 import { useState } from 'react';
 import { cheaperLeftOut, comparedStores, gearKeys, isIncluded, itemOffers, needsStore, quoteFor, rentalPrice, rentsGear, shopQuote, slotOf, splitsRental, type RentalQuote, type RentedItem } from '../lib/combinations';
 import { skiDaysOf } from '../lib/dates';
 import { askLabels, comesWith, gearLabel } from '../lib/labels';
 import { findStores, STORE_NEEDS, storeRents, type StoreNeed } from '../lib/stores';
-import { cx, money } from '../lib/util';
+import { cx, mapsUrl, money } from '../lib/util';
 import { useStore } from '../store/useStore';
 import type { GearPriceKey, PricedTrip, RentalShop, WinterFriend } from '../types';
 import { blankShop } from './OptionForms';
@@ -120,9 +120,14 @@ function StoreList({ trip, edit, compare }: { trip: PricedTrip; edit: EditFn; co
                       {on ? <Check size={12} /> : <Plus size={12} />} Compare
                     </button>
                   )}
-                  {s.link
-                    ? <a href={s.link} target="_blank" rel="noreferrer" title="Open the website" className="shrink-0 rounded-full p-1.5 text-slate-400 hover:bg-white hover:text-sky-600"><ExternalLink size={15} /></a>
-                    : <span className="w-[27px] shrink-0" />}
+                  <span className="flex min-w-[27px] shrink-0 flex-col sm:flex-row sm:gap-1">
+                    {s.map?.trim()
+                      ? <a href={mapsUrl(s.map)} target="_blank" rel="noreferrer" title="Open in Google Maps" aria-label={`${s.name} on Google Maps`} className="shrink-0 rounded-full p-1.5 text-slate-400 hover:bg-white hover:text-sky-600"><MapPin size={15} /></a>
+                      : <span className="hidden w-[27px] shrink-0 sm:block" />}
+                    {s.link
+                      ? <a href={s.link} target="_blank" rel="noreferrer" title="Open the website" aria-label={`${s.name} website`} className="shrink-0 rounded-full p-1.5 text-slate-400 hover:bg-white hover:text-sky-600"><ExternalLink size={15} /></a>
+                      : <span className="hidden w-[27px] shrink-0 sm:block" />}
+                  </span>
                 </li>
               );
             })}

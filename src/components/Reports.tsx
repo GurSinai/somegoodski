@@ -6,7 +6,7 @@ import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { trailMapUrl } from '../lib/trailMaps';
-import { addRange, cx, isLink, linkSite, money, moneyRange, range } from '../lib/util';
+import { addRange, cx, isLink, linkSite, mapsUrl, money, moneyRange, range } from '../lib/util';
 import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
 import { lessonDaysLabel, lessonFacts, lessonPriceLabel, lessonTitle } from './LessonEditor';
@@ -221,12 +221,12 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
 
   // rental, by store and item
   const rental = new Map<string, { label: string; shopId: string; price: string; riders: string[] }>();
-  const shops = new Map<string, { name: string; basis: string; link: string; notes: string; riders: string[] }>();
+  const shops = new Map<string, { name: string; basis: string; link: string; map?: string; notes: string; riders: string[] }>();
   for (const c of costs) {
     if (!c.quote || !c.rental) continue;
     if (!d.friends.some((x) => x.id === c.friendId)) continue;
     for (const s of c.quote.shops) {
-      const shop = shops.get(s.id) ?? { name: s.name, basis: s.basis === 'per-day' ? 'prices per day' : 'prices for the whole stay', link: s.link, notes: s.notes, riders: [] };
+      const shop = shops.get(s.id) ?? { name: s.name, basis: s.basis === 'per-day' ? 'prices per day' : 'prices for the whole stay', link: s.link, map: s.map, notes: s.notes, riders: [] };
       shop.riders.push(c.friendId);
       shops.set(s.id, shop);
     }
@@ -245,7 +245,7 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
       item: <>{r.label}{stores.get(r.shopId)!.riders.size > 1 && <Dim> · {r.riders.length === 1 ? nameOf(d, r.riders[0]) : `× ${r.riders.length}`}</Dim>}</>,
     });
   }
-  for (const [id, s] of shops) notes.push({ key: id, label: 'Rental', color: COST_COLORS.extras, parts: [<b>{s.name}</b>, s.basis, forWhom(d, s.riders, solo), <LinkOut url={s.link} />], memo: s.notes });
+  for (const [id, s] of shops) notes.push({ key: id, label: 'Rental', color: COST_COLORS.extras, parts: [<b>{s.name}</b>, s.basis, forWhom(d, s.riders, solo), <LinkOut url={s.link} />, s.map?.trim() ? <a href={mapsUrl(s.map)} className="font-semibold text-sky-600">Map ↗</a> : null], memo: s.notes });
 
   // lessons
   const lessons = new Map<string, { title: string; shopId: string; price: string; days: string; riders: string[]; notes: string }>();

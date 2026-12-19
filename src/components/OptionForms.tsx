@@ -437,7 +437,12 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
         );
       })()}
 
-      {'link' in draft && <Field label="Link"><input className="input" value={draft.link} onChange={(e) => set({ link: e.target.value } as Partial<FlightOption>)} placeholder="https://…" /></Field>}
+      {'link' in draft && <Field label={kind === 'shops' ? 'Website' : 'Link'}><input className="input" value={draft.link} onChange={(e) => set({ link: e.target.value } as Partial<FlightOption>)} placeholder="https://…" /></Field>}
+      {kind === 'shops' && (
+        <Field label="Location on Google Maps" hint="Paste the link from Share in Google Maps, or type the address.">
+          <input className="input" value={(draft as RentalShop).map ?? ''} onChange={(e) => set({ map: e.target.value || undefined })} placeholder="https://maps.app.goo.gl/… or an address" />
+        </Field>
+      )}
       <Field label="Notes"><textarea className="input min-h-20" value={draft.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
     </Drawer>
   );

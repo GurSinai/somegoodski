@@ -300,7 +300,8 @@ export interface RentalShop {
   boardPrices?: boolean; // snowboards are priced apart (older stores had one price for skis or snowboard)
   notCompared?: boolean; // taken out of the rental comparison, so nobody is sent there by default
   lessons: LessonOffer[];
-  link: string;
+  link: string; // the store's website
+  map?: string; // where it is: a Google Maps link, or an address to look up there
   notes: string;
 }
 
