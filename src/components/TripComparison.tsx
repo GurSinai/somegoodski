@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowDownUp, ArrowRight, Check, ClipboardList, Columns3, ExternalLink, LayoutGrid, Pin, Rows3, Trophy, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { buildCombos, gearKeys, missingFrom, rentsGear, transfersComplete, withinEveryonesBudget, type Combo } from '../lib/combinations';
+import { buildCombos, gearKeys, missingFrom, needsStore, rentsGear, transfersComplete, withinEveryonesBudget, type Combo } from '../lib/combinations';
 import { formatRange, nightsOf, flightWhen } from '../lib/dates';
 import { STAY_TYPES, gearLabel, liftLabel, liftRank, stayLabel, transferLabel, transferRoute, comboTransferLabel, comboVia } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
@@ -514,7 +514,10 @@ function MissingOrItinerary({ c, trip, friends, m }: { c: Combo; trip: PricedTri
   if (!trip.skiPasses.length) missing.push('🎫 Ski pass prices');
   const renters = friends.filter((f) => gearKeys(f).length);
   if (renters.length && !trip.shops.some(rentsGear)) missing.push(`🎿 Gear rental for ${renters.map((f) => f.name).join(', ')}`);
-  for (const x of c.costs) if (x.quote?.missing.length) missing.push(`🎿 ${name(x.friendId)}: ${missingFrom(x.quote)} ${x.quote.missing.map(gearLabel).join(', ').toLowerCase()}`);
+  for (const x of c.costs) {
+    if (needsStore(x.quote)) missing.push(`🎿 A rental store for ${name(x.friendId)}: no single store has everything`);
+    else if (x.quote?.missing.length) missing.push(`🎿 ${name(x.friendId)}: ${missingFrom(x.quote)} ${x.quote.missing.map(gearLabel).join(', ').toLowerCase()}`);
+  }
   const noLesson = friends.filter((f) => f.lessons.wanted && !c.costs.find((x) => x.friendId === f.id)?.lessonLines.length);
   if (noLesson.length) missing.push(`🎓 Lessons for ${noLesson.map((f) => f.name).join(', ')}`);
   for (const s of new Set(c.costs.flatMap((x) => x.lessonLines.filter((l) => l.lesson.priceType === 'request').map((l) => l.shop.name)))) missing.push(`🎓 The lesson price from ${s} (on request)`);

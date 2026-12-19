@@ -1,7 +1,7 @@
 import { addDays, eachDayOfInterval, endOfWeek, format, isSameDay, startOfWeek } from 'date-fns';
 import { BedDouble, CalendarDays, Map as MapIcon, NotebookPen, ShoppingBag, StickyNote, Users, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { gasPerVehicle, itemPrice, missingFrom, vehiclesNeeded } from '../lib/combinations';
+import { gasPerVehicle, itemPrice, missingFrom, needsStore, vehiclesNeeded } from '../lib/combinations';
 import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
@@ -318,7 +318,8 @@ function ClosingNotes({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; 
     const who = solo ? 'You make' : `${nameOf(d, c.friendId)} makes`;
     const own = !c.outbound && !c.ret ? 'there and back' : !c.outbound ? 'there' : !c.ret ? 'back' : '';
     if (own) lines.push({ key: `own-${c.friendId}`, text: <>🚗 {who} {solo ? 'your' : 'their'} own way {own}</> });
-    if (c.quote?.missing.length) lines.push({ key: `miss-${c.friendId}`, text: <>⚠️ {missingFrom(c.quote)} {c.quote.missing.map((k) => gearLabel(k).toLowerCase()).join(', ')}{solo ? '' : ` for ${nameOf(d, c.friendId)}`}</> });
+    if (needsStore(c.quote)) lines.push({ key: `miss-${c.friendId}`, text: <>⚠️ No rental store picked{solo ? '' : ` for ${nameOf(d, c.friendId)}`} yet: no single store has everything, so the gear isn’t in the total</> });
+    else if (c.quote?.missing.length) lines.push({ key: `miss-${c.friendId}`, text: <>⚠️ {missingFrom(c.quote)} {c.quote.missing.map((k) => gearLabel(k).toLowerCase()).join(', ')}{solo ? '' : ` for ${nameOf(d, c.friendId)}`}</> });
     for (const l of c.lessonLines) {
       if (l.lesson.priceType !== 'request' && l.lesson.priceType !== 'from') continue;
       const key = `lesson-${l.lesson.id}`;

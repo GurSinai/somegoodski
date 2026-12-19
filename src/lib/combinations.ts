@@ -17,9 +17,12 @@ export interface RentedItem {
 }
 
 /** What a rider actually rents, from one store or split between several. */
-export interface RentalQuote extends ShopQuote {
+export interface RentalQuote {
+  rental: number;
+  missing: GearPriceKey[]; // needed items they don't have from anywhere
   items: RentedItem[];
-  shops: RentalShop[]; // every store they rent from (with nothing to rent: the store they're at)
+  /** Every store they rent from. Empty: no single store has everything they need, and nobody picked one yet. */
+  shops: RentalShop[];
 }
 
 export interface FriendCost {
@@ -191,7 +194,7 @@ export const slotOf = (key: GearPriceKey): GearSlot =>
 /** A rider's items from one store, as a rental. */
 function oneStore(q: ShopQuote, f: WinterFriend, skiDays: number): RentalQuote {
   const items = gearKeys(f).filter((k) => !q.missing.includes(k)).map((key) => ({ key, shop: q.shop, price: itemPrice(q.shop, key)! * (q.shop.basis === 'per-day' ? skiDays : 1) }));
-  return { ...q, items, shops: [q.shop] };
+  return { rental: q.rental, missing: q.missing, items, shops: [q.shop] };
 }
 
 /**
@@ -227,7 +230,7 @@ export function splitQuote(stores: RentalShop[], f: WinterFriend, skiDays: numbe
   const shops = [...new Set(items.map((i) => i.shop))];
   const count = (s: RentalShop) => items.filter((i) => i.shop === s).length;
   shops.sort((a, b) => count(b) - count(a)); // the main store first
-  return { shop: shops[0] ?? ranked[0], shops: shops.length ? shops : [ranked[0]], items, missing, rental: items.reduce((sum, i) => sum + i.price, 0) };
+  return { shops: shops.length ? shops : [ranked[0]], items, missing, rental: items.reduce((sum, i) => sum + i.price, 0) };
 }
 
 /** The stores that rent an item, cheapest first (equal prices keep the stores' order). */
@@ -254,17 +257,17 @@ const betterQuote = (a: ShopQuote, b: ShopQuote) => a.missing.length - b.missing
 
 /**
  * Stores left out of the comparison that would rent a rider the same items (or more) for less than
- * the best store in it, biggest saving first. For riders who split, it's what adding the store saves.
+ * the best store in it, biggest saving first.
  */
-export function cheaperLeftOut(shops: RentalShop[], riders: WinterFriend[], skiDays: number, splits: (friendId: string) => boolean = () => false): { shop: RentalShop; riderIds: string[]; saving: number }[] {
+export function cheaperLeftOut(shops: RentalShop[], riders: WinterFriend[], skiDays: number): { shop: RentalShop; riderIds: string[]; saving: number }[] {
   const compared = comparedStores(shops);
-  const best = new Map(riders.map((f) => [f.id, splits(f.id) ? splitQuote(compared, f, skiDays)! : compared.map((s) => shopQuote(s, f, skiDays)).sort(betterQuote)[0]]));
+  const best = new Map(riders.map((f) => [f.id, compared.map((s) => shopQuote(s, f, skiDays)).sort(betterQuote)[0]]));
   return shops
     .filter((s) => rentsGear(s) && !compared.includes(s))
     .map((shop) => {
       const wins = riders.flatMap((f) => {
         const b = best.get(f.id)!;
-        const q = splits(f.id) ? splitQuote([...compared, shop], f, skiDays)! : shopQuote(shop, f, skiDays);
+        const q = shopQuote(shop, f, skiDays);
         // under half a unit would show as "0 less"
         return q.missing.length <= b.missing.length && b.rental - q.rental >= 0.5 ? [{ id: f.id, saving: b.rental - q.rental }] : [];
       });
@@ -275,18 +278,22 @@ export function cheaperLeftOut(shops: RentalShop[], riders: WinterFriend[], skiD
 }
 
 /**
- * What the friend rents and where: at their chosen store, or split between stores; by default the cheapest one that has everything they
- * need, or else the one missing the fewest items. Only stores in the comparison count.
- * Null when no store lists rental prices.
+ * What the friend rents and where: at their chosen store, or split between stores when that was chosen.
+ * Without a choice it's the cheapest single store that has everything they need. When no store does,
+ * nothing is picked for them: `shops` is empty and nothing is counted until someone chooses.
+ * Only stores in the comparison count. Null when no store lists rental prices.
  */
 export function quoteFor(trip: PricedTrip, f: WinterFriend): RentalQuote | null {
   const days = skiDaysOf(trip.dates);
   if (splitsRental(trip, f.id)) return splitQuote(comparedStores(trip.shops), f, days, trip.shopSplit?.[f.id]);
   const quotes = comparedStores(trip.shops).map((s) => shopQuote(s, f, days));
-  const chosen = quotes.find((q) => q.shop.id === trip.shopChoice[f.id]);
-  const best = chosen ?? quotes.sort(betterQuote)[0];
-  return best ? oneStore(best, f, days) : null;
+  if (!quotes.length) return null;
+  const pick = quotes.find((q) => q.shop.id === trip.shopChoice[f.id]) ?? quotes.sort(betterQuote).find((q) => !q.missing.length);
+  return pick ? oneStore(pick, f, days) : { rental: 0, missing: gearKeys(f), items: [], shops: [] };
 }
+
+/** No store picked for a rider: none has everything they need, so it's up to the group. */
+export const needsStore = (q: RentalQuote | null | undefined): boolean => Boolean(q && !q.shops.length);
 
 /** "Alpha doesn’t rent", or "Alpha and Beta don’t rent", for a rider's missing items. */
 export const missingFrom = (q: RentalQuote) => `${q.shops.map((s) => s.name).join(' and ')} ${q.shops.length > 1 ? 'don’t' : 'doesn’t'} rent`;

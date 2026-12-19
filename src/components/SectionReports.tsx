@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
 import { BedDouble, Bus, LayoutList, MapPin, PlaneLanding, PlaneTakeoff, Receipt, Shirt, Ticket } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { comparedStores, gasPerVehicle, hotelPerPerson, lessonRiders, passPrice, quoteFor, rentsGear, splitQuote, splitsRental, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
+import { comparedStores, gasPerVehicle, hotelPerPerson, lessonRiders, passPrice, quoteFor, rentsGear, splitsRental, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
@@ -113,10 +113,7 @@ function Overview({ data, sections }: { data: SectionData; sections: ExportSecti
   }
   if (sections.includes('shops')) {
     const q = shopTotals(data)[0];
-    // with no store that has everything, the cheapest is renting from several
-    const split = q?.missing.length ? data.friends.map((f) => splitQuote(comparedStores(data.trip.shops), f, days)!).filter((x) => x.items.length) : [];
-    const from = [...new Set(split.flatMap((x) => x.shops.map((s) => s.name)))];
-    if (from.length > 1) add('shop', 'Rental', `${from.join(' + ')} · split, for everyone renting`, comparedStores(data.trip.shops).length, m(split.reduce((sum, x) => sum + x.rental, 0)));
+    if (q?.missing.length) add('shop', 'Rental', 'No single store has everything', comparedStores(data.trip.shops).length, '–');
     else if (q) add('shop', 'Rental', `${q.s.name} · for everyone renting`, comparedStores(data.trip.shops).length, m(q.total));
   }
   if (sections.includes('expenses') && data.trip.expenses.length) {

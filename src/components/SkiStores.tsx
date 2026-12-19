@@ -1,6 +1,6 @@
-import { Check, ChevronDown, ExternalLink, PiggyBank, Plus, RotateCcw, Search, Split, Table2, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ExternalLink, PiggyBank, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
 import { useState } from 'react';
-import { cheaperLeftOut, comparedStores, gearKeys, itemOffers, quoteFor, rentsGear, shopQuote, slotOf, splitQuote, splitsRental, type RentalQuote } from '../lib/combinations';
+import { cheaperLeftOut, comparedStores, gearKeys, itemOffers, needsStore, quoteFor, rentsGear, shopQuote, slotOf, splitQuote, splitsRental, type RentalQuote } from '../lib/combinations';
 import { skiDaysOf } from '../lib/dates';
 import { askLabels, gearLabel } from '../lib/labels';
 import { findStores, STORE_NEEDS, storeRents, type StoreNeed } from '../lib/stores';
@@ -135,15 +135,12 @@ function StoreList({ trip, edit, compare }: { trip: PricedTrip; edit: EditFn; co
 
 /* ───────────────────────── Gear rental ───────────────────────── */
 
-/** What splitting between stores would give a rider who's at one store. Null when it doesn't help. */
-function splitOffer(trip: PricedTrip, f: WinterFriend, stores: RentalShop[], now: RentalQuote, days: number) {
-  if (splitsRental(trip, f.id)) return null;
-  const split = splitQuote(stores, f, days);
-  if (!split || split.shops.length < 2) return null;
-  const gained = now.missing.filter((k) => !split.missing.includes(k));
-  const saving = now.rental - split.rental;
-  // under half a unit would show as "save 0"
-  return gained.length || saving >= 0.5 ? { split, gained, saving } : null;
+/** Why nobody picked a store for this rider: what no store prices at all, or else the store that comes closest. */
+function whyNoStore(f: WinterFriend, stores: RentalShop[], leftOut: RentalShop[], days: number): string {
+  const unpriced = gearKeys(f).filter((k) => !itemOffers([...stores, ...leftOut], k, days).length);
+  if (unpriced.length) return `No store has a price for ${listOf(unpriced)}.`;
+  const closest = stores.map((s) => shopQuote(s, f, days)).sort((a, b) => a.missing.length - b.missing.length || a.rental - b.rental)[0];
+  return `Closest is ${closest.shop.name}, without ${listOf(closest.missing)}.`;
 }
 
 function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: WinterFriend[]; compare: (shopId: string, on: boolean) => void }) {
@@ -158,14 +155,13 @@ function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: Win
   if (!stores.length || !renters.length) return null;
 
   const leftOut = trip.shops.filter((s) => rentsGear(s) && !stores.includes(s));
-  const cheaper = cheaperLeftOut(trip.shops, renters, days, (id) => splitsRental(trip, id));
-  const rows = renters.map((f) => {
-    const quote = quoteFor(trip, f)!;
-    return { f, quote, offer: splitOffer(trip, f, stores, quote, days) };
-  });
-  const offers = rows.filter((r) => r.offer);
-  const gains = offers.some((r) => r.offer!.gained.length);
-  const saving = offers.reduce((s, r) => s + r.offer!.saving, 0);
+  const rows = renters.map((f) => ({ f, quote: quoteFor(trip, f)! }));
+  const unplaced = rows.filter((r) => needsStore(r.quote)).map((r) => r.f);
+  // not for riders who split (their list shows those stores), nor where no store has everything:
+  // choosing how someone rents must never bring up a new notice
+  const cheaper = cheaperLeftOut(trip.shops, renters.filter((f) => !splitsRental(trip, f.id) && stores.some((s) => !shopQuote(s, f, days).missing.length)), days);
+  // a store taken out of the comparison that has everything for someone without a store
+  const complete = leftOut.map((shop) => ({ shop, riders: unplaced.filter((f) => !shopQuote(shop, f, days).missing.length) })).filter((x) => x.riders.length);
   const total = rows.reduce((s, r) => s + r.quote.rental, 0);
   const names = (ids: string[]) => {
     const all = ids.map((id) => renters.find((f) => f.id === id)?.name ?? '?');
@@ -178,20 +174,29 @@ function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: Win
       <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-4">
         <div>
           <h3 className="text-lg font-bold">Gear rental</h3>
-          <p className="text-sm text-slate-500"><b className="text-slate-900">{m(total)}</b> for {plural(renters.length, 'rider')}, {plural(days, 'ski day')}</p>
+          <p className="text-sm text-slate-500"><b className="text-slate-900">{m(total)}</b> for {unplaced.length > 0 ? `${renters.length - unplaced.length} of ` : ''}{plural(renters.length, 'rider')}, {plural(days, 'ski day')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {offers.length > 1 && (
-            <Button size="sm" onClick={() => offers.forEach(({ f }) => setShopChoice(trip.id, f.id, 'split'))}>
-              <Split size={13} /> {offers.length === renters.length ? 'Split for everyone' : `Split for ${offers.length} riders`}
-              {!gains && saving >= 0.5 && <span className="text-emerald-600">save {m(saving)}</span>}
-            </Button>
-          )}
           {renters.some((f) => trip.shopChoice[f.id]) && (
-            <Button size="sm" variant="ghost" title="Everyone back to their cheapest single store" onClick={() => setAll(null)}><RotateCcw size={12} /> Reset</Button>
+            <Button size="sm" variant="ghost" title="Everyone back to the cheapest single store that has everything they need" onClick={() => setAll(null)}><RotateCcw size={12} /> Reset</Button>
           )}
         </div>
       </div>
+
+      {unplaced.length > 0 && (
+        <div role="status" className="mx-6 mb-4 flex gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <p>No single store has everything <b>{names(unplaced.map((f) => f.id))}</b> {unplaced.length > 1 ? 'need' : 'needs'}, so {unplaced.length > 1 ? 'their gear isn’t' : 'this gear isn’t'} in the total. Pick a store below, or split between stores.</p>
+            {complete.map(({ shop, riders }) => (
+              <div key={shop.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="min-w-0 flex-1"><b>{shop.name}</b> has everything for {names(riders.map((f) => f.id))}, but it isn’t in the comparison.</span>
+                <button type="button" onClick={() => compare(shop.id, true)} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-amber-900 shadow-sm hover:bg-amber-100">Put it back</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {cheaper.length > 0 && (
         <div role="status" className="mx-6 mb-4 space-y-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
@@ -206,8 +211,9 @@ function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: Win
       )}
 
       <ul className="divide-y divide-slate-100 border-t border-slate-100">
-        {rows.map(({ f, quote, offer }) => {
+        {rows.map(({ f, quote }) => {
           const open = openId === f.id;
+          const noStore = needsStore(quote);
           return (
             <li key={f.id}>
               <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? '' : f.id)} className="flex w-full items-center gap-3 px-6 py-3 text-left transition hover:bg-slate-50/70">
@@ -219,19 +225,15 @@ function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: Win
                       {s.name}{quote.shops.length > 1 && `: ${listOf(quote.items.filter((i) => i.shop === s).map((i) => i.key))}`}
                     </span>
                   ))}
-                  {quote.missing.length > 0 && <span className="block text-xs text-amber-600">Still missing {listOf(quote.missing)}</span>}
+                  {noStore
+                    ? <span className="block text-xs text-amber-700">{whyNoStore(f, stores, leftOut, days)}</span>
+                    : quote.missing.length > 0 && <span className="block text-xs text-amber-600">Still missing {listOf(quote.missing)}</span>}
                 </span>
-                <span className="font-extrabold">{m(quote.rental)}</span>
+                {noStore
+                  ? <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800"><AlertTriangle size={12} /> Pick a store</span>
+                  : <span className="font-extrabold">{m(quote.rental)}</span>}
                 <ChevronDown size={16} className={cx('shrink-0 text-slate-300 transition-transform', open && 'rotate-180')} />
               </button>
-              {offer && !open && (
-                <button type="button" onClick={() => setShopChoice(trip.id, f.id, 'split')} className="-mt-1 mb-3 ml-[4.25rem] mr-6 flex items-center gap-1.5 text-left text-xs font-semibold text-emerald-700 hover:text-emerald-900">
-                  <Split size={12} className="shrink-0" />
-                  {offer.gained.length
-                    ? `Split between ${offer.split.shops.length} stores to get ${listOf(offer.gained)} too: ${m(offer.split.rental)}`
-                    : `Split between ${offer.split.shops.length} stores and save ${m(offer.saving)}`}
-                </button>
-              )}
               {open && <RiderRental trip={trip} f={f} quote={quote} stores={stores} leftOut={leftOut} days={days} m={m} compare={compare} />}
             </li>
           );
@@ -264,7 +266,7 @@ function RiderRental({ trip, f, quote, stores, leftOut, days, m, compare }: Pick
   const split = splitsRental(trip, f.id);
   const cheapest = splitQuote(stores, f, days); // where each item goes without a pick
   // a store with none of their gear isn't an option
-  const quotes = stores.map((s) => shopQuote(s, f, days)).filter((q) => q.missing.length < gearKeys(f).length || q.shop === quote.shop).sort((a, b) => a.missing.length - b.missing.length || a.rental - b.rental);
+  const quotes = stores.map((s) => shopQuote(s, f, days)).filter((q) => q.missing.length < gearKeys(f).length || quote.shops.includes(q.shop)).sort((a, b) => a.missing.length - b.missing.length || a.rental - b.rental);
 
   return (
     <div className="space-y-3 bg-slate-50/60 px-6 py-4 sm:pl-[4.25rem]">
@@ -301,7 +303,7 @@ function RiderRental({ trip, f, quote, stores, leftOut, days, m, compare }: Pick
       ) : (
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {quotes.map((q, i) => {
-            const on = q.shop.id === quote.shop.id;
+            const on = quote.shops.includes(q.shop);
             return (
               <button key={q.shop.id} type="button" aria-pressed={on} onClick={() => setShopChoice(trip.id, f.id, q.shop.id)}
                 className={cx('flex items-start justify-between gap-2 rounded-xl border bg-white px-3 py-2 text-left text-sm transition', on ? 'border-sky-400 ring-2 ring-sky-100' : 'border-slate-200 hover:border-slate-300')}>
@@ -366,9 +368,10 @@ function CompareTable({ trip, renters, stores, leftOut, days, m, compare, setAll
                     <div className="flex items-center gap-2 font-semibold"><Avatar name={f.name} color={f.color} size={24} /> {f.name}</div>
                     <div className="mt-0.5 text-xs text-slate-400">{gearKeys(f).map(gearLabel).join(' · ')}</div>
                     {split && mine && <div className="mt-0.5 text-xs font-semibold text-sky-700">Split between stores: {m(mine.rental)}</div>}
+                    {needsStore(mine) && <div className="mt-0.5 text-xs font-semibold text-amber-700">No store picked yet</div>}
                   </td>
                   {quotes.map((q) => {
-                    const isChosen = !split && q.shop.id === mine?.shop.id;
+                    const isChosen = !split && Boolean(mine?.shops.includes(q.shop));
                     if (q.missing.length === gearKeys(f).length && !isChosen) return <td key={q.shop.id} className="px-5 py-2 text-right text-slate-300" title={`${q.shop.name} has nothing ${f.name} needs`}>–</td>;
                     return (
                       <td key={q.shop.id} className="px-2 py-2 text-right">

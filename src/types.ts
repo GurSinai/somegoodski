@@ -343,7 +343,7 @@ export interface Trip {
   passChoice: Record<string, string>;
   /** Per-friend hotel (option id or 'none'); missing = the group's hotel. */
   hotelChoice?: Record<string, string>;
-  /** Per-friend rental shop, or 'split' to rent each item where it's cheapest; missing = cheapest shop for them. */
+  /** Per-friend rental shop, or 'split' to rent from several; missing = the cheapest shop that has everything they need, if there is one. */
   shopChoice: Record<string, string>;
   /** For friends who split: the shop picked for an item (missing = the cheapest one for it). */
   shopSplit?: Record<string, Partial<Record<GearSlot, string>>>;

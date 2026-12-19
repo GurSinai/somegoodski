@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newFriend } from '../store/useStore';
 import type { PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
 import { bestWindows, freeForRange } from './availability';
-import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonMax, lessonShare, missingFrom, quoteFor, shopQuote, splitQuote, transferPairs, transferPerPerson } from './combinations';
+import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonMax, lessonShare, missingFrom, needsStore, quoteFor, shopQuote, splitQuote, transferPairs, transferPerPerson } from './combinations';
 import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
 import { findStores } from './stores';
@@ -197,11 +197,30 @@ describe('cost math', () => {
   it('never rents gear from a store without rental prices', () => {
     const school = shop('school', 'whole-stay', {}, [lesson('group', 1, 60, [])]);
     const withSchool = { ...trip, shops: [school, ...trip.shops] };
-    // needs gloves, which nobody rents: the store missing the fewest items, not the free school
-    const needy = friend('n', [], { gear: { equipment: 'intermediate', pieces: ['boots', 'helmet', 'gloves'] } });
-    expect(quoteFor(withSchool, needy)?.shop.id).toBe('s1');
-    expect(quoteFor({ ...withSchool, shopChoice: { n: 'school' } }, needy)?.shop.id).toBe('s1'); // "everyone at one store" picked it before
+    const needy = friend('n', [], { gear: { equipment: 'intermediate', pieces: ['boots', 'helmet'] } });
+    expect(quoteFor(withSchool, needy)?.shops[0].id).toBe('s1');
+    expect(quoteFor({ ...withSchool, shopChoice: { n: 'school' } }, needy)?.shops[0].id).toBe('s1'); // "everyone at one store" picked it before
     expect(quoteFor({ ...trip, shops: [school] }, needy)).toBeNull();
+  });
+
+  it('picks a store by itself only when one has everything, and never splits', () => {
+    const skis = shop('skis', 'whole-stay', { 'equipment:intermediate': 80, boots: 20 });
+    const clothes = shop('clothes', 'whole-stay', { jacket: 30, pants: 30 });
+    const dear = shop('dear', 'whole-stay', { 'equipment:intermediate': 200, boots: 50, jacket: 90, pants: 90 });
+    const f = friend('f', [], { gear: { equipment: 'intermediate', pieces: ['boots', 'jacket', 'pants'] } });
+    const at = (shops: RentalShop[], shopChoice = {}) => quoteFor({ ...trip, shops, shopChoice }, f)!;
+    // one store has it all: that one, even though splitting would cost less
+    expect(at([skis, clothes, dear])).toMatchObject({ rental: 430, shops: [{ id: 'dear' }], missing: [] });
+    // none does: nothing is picked or counted until someone chooses
+    const none = at([skis, clothes]);
+    expect(none).toMatchObject({ rental: 0, shops: [], items: [] });
+    expect(none.missing).toHaveLength(4);
+    expect(needsStore(none)).toBe(true);
+    expect(buildCombos({ ...trip, shops: [skis, clothes], attendeeIds: ['f'] }, [f])[0].costs[0].rental).toBe(0);
+    expect(at([skis, clothes], { f: 'skis' })).toMatchObject({ rental: 100, shops: [{ id: 'skis' }], missing: ['jacket', 'pants'] });
+    expect(at([skis, clothes], { f: 'split' })).toMatchObject({ rental: 160, missing: [] });
+    // nothing to rent isn't a problem
+    expect(needsStore(quoteFor({ ...trip, shops: [skis, clothes] }, friend('x', [], { gear: { equipment: null, pieces: [] } })))).toBe(false);
   });
 
   it('splits a rider between stores', () => {
@@ -226,8 +245,6 @@ describe('cost math', () => {
     const q = splitQuote([skis, clothes], cold, 6)!;
     expect(q).toMatchObject({ rental: 110, missing: ['gloves'] });
     expect(missingFrom(q)).toBe('skis and clothes don’t rent');
-    // someone who splits hears about a store left out only for what it would save them
-    expect(cheaperLeftOut([skis, full, { ...clothes, notCompared: true }], [f], 6, () => true)).toMatchObject([{ shop: { id: 'clothes' }, saving: 40 }]);
     const rider = { f: { ...f } }.f;
     expect(buildCombos({ ...trip, shops, attendeeIds: ['f'], shopChoice: { f: 'split' } }, [rider])[0].costs[0].rental).toBe(175);
   });
@@ -261,12 +278,12 @@ describe('cost math', () => {
     const skis = friend('k', [], { gear: { equipment: 'intermediate', pieces: [] } });
     const shops = [a, cheap, partial, dear];
     expect(comparedStores(shops).map((s) => s.id)).toEqual(['a']);
-    expect(quoteFor({ ...trip, shops }, full)?.shop.id).toBe('a');
-    expect(quoteFor({ ...trip, shops, shopChoice: { f: 'cheap' } }, full)?.shop.id).toBe('a');
+    expect(quoteFor({ ...trip, shops }, full)?.shops[0].id).toBe('a');
+    expect(quoteFor({ ...trip, shops, shopChoice: { f: 'cheap' } }, full)?.shops[0].id).toBe('a');
     expect(cheaperLeftOut(shops, [full, skis], 6).map((x) => [x.shop.id, x.riderIds, x.saving])).toEqual([['partial', ['k'], 90], ['cheap', ['f'], 15]]);
     expect(cheaperLeftOut([a, dear], [full, skis], 6)).toEqual([]);
     // with every store taken out (two people each removing one), all of them count again
-    expect(quoteFor({ ...trip, shops: [cheap, dear] }, full)?.shop.id).toBe('cheap');
+    expect(quoteFor({ ...trip, shops: [cheap, dear] }, full)?.shops[0].id).toBe('cheap');
   });
 
   it('pairs transfers by route: both ways, a different airport home, or one each way', () => {
@@ -301,7 +318,7 @@ describe('cost math', () => {
     // a: 320 flights + 120 checked bag both ways + 100 + 700 + 300 pass + 198 rental (s1: only shop with helmets)
     //    + 100 gas share + food 240–400
     expect(cost('a')).toMatchObject({ flights: 320, luggage: 120, rental: 198, total: { min: 2078, max: 2238 }, overBy: 0, mayExceed: true });
-    expect(cost('a').quote?.shop.id).toBe('s1');
+    expect(cost('a').quote?.shops[0].id).toBe('s1');
     // b: trolley alone outbound (40) + half the return trolley (20); assigned to s1's 3-day group lesson (180)
     expect(cost('b')).toMatchObject({ luggage: 60, lessons: 180, total: { min: 2000, max: 2160 } });
     expect(cost('b').lessonLines.map((l) => l.shop.id)).toEqual(['s1']);
