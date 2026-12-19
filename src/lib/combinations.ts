@@ -171,31 +171,50 @@ export function shopQuote(shop: RentalShop, f: WinterFriend, skiDays: number): S
   return { shop, rental, missing };
 }
 
-/** The friend's chosen store for rental; by default the cheapest one that has everything they need. */
+/** Whether a store lists any rental prices. Ski schools that only teach don't. */
+export const rentsGear = (shop: RentalShop) => Object.values(shop.prices).some((p) => p !== undefined && p !== null);
+
+/**
+ * The friend's chosen store for rental; by default the cheapest one that has everything they
+ * need, or else the one missing the fewest items. Null when no store lists rental prices.
+ */
 export function quoteFor(trip: PricedTrip, f: WinterFriend): ShopQuote | null {
   const days = skiDaysOf(trip.dates);
-  const quotes = trip.shops.map((s) => shopQuote(s, f, days));
+  const quotes = trip.shops.filter(rentsGear).map((s) => shopQuote(s, f, days));
   const chosen = quotes.find((q) => q.shop.id === trip.shopChoice[f.id]);
   if (chosen) return chosen;
-  const complete = quotes.filter((q) => q.missing.length === 0);
-  return [...(complete.length ? complete : quotes)].sort((a, b) => a.rental - b.rental)[0] ?? null;
+  return quotes.sort((a, b) => a.missing.length - b.missing.length || a.rental - b.rental)[0] ?? null;
 }
 
 /** Riders who attend a lesson (assigned and going on the vacation). */
 export const lessonRiders = (l: LessonOffer, attendeeIds: string[]) => l.friendIds.filter((id) => attendeeIds.includes(id));
 
-/** A private lesson's price per day for the whole lesson. */
-export const privateTotal = (l: LessonOffer) => l.total ?? l.pricePerPerson * Math.max(1, l.people);
+/** A private lesson's price for the whole lesson (per day, or for the course) with this many riders. */
+export function privateTotal(l: LessonOffer, riders = 1): number {
+  if (l.tiers?.length) {
+    const tiers = [...l.tiers].sort((a, b) => a.upTo - b.upTo);
+    return (tiers.find((t) => riders <= t.upTo) ?? tiers[tiers.length - 1]).price;
+  }
+  return l.total ?? l.pricePerPerson * Math.max(1, l.people);
+}
+
+/** The most riders a lesson takes: its own limit, else its largest priced group. Null = no limit given. */
+export const lessonMax = (l: LessonOffer): number | null =>
+  l.maxPeople || (l.type === 'private' && l.tiers?.length ? Math.max(...l.tiers.map((t) => t.upTo)) : null);
+
+/** How many times a lesson's price is paid: once for a course, else once per day. */
+export const lessonTimes = (l: LessonOffer) => (l.per === 'course' ? 1 : l.dates.length);
+
+/** One rider's price for a lesson, per day or for the course. */
+export const lessonEach = (l: LessonOffer, riders: number) => (l.type === 'group' ? l.pricePerPerson : privateTotal(l, riders) / riders);
 
 /**
- * What each attending rider pays for a lesson. Group: the per-person price per day.
+ * What each attending rider pays for a lesson. Group: the per-person price.
  * Private: the whole lesson's price, split between whoever attends.
+ * Prices on request are unknown, so they count as zero and are flagged where totals show.
  */
-export function lessonShare(l: LessonOffer, riders: number): number {
-  if (!riders) return 0;
-  const perDay = l.type === 'group' ? l.pricePerPerson : privateTotal(l) / riders;
-  return perDay * l.dates.length;
-}
+export const lessonShare = (l: LessonOffer, riders: number): number =>
+  !riders || l.priceType === 'request' ? 0 : lessonEach(l, riders) * lessonTimes(l);
 
 export interface LessonLine {
   lesson: LessonOffer;

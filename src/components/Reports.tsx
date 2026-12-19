@@ -1,7 +1,7 @@
 import { addDays, eachDayOfInterval, endOfWeek, format, isSameDay, startOfWeek } from 'date-fns';
 import { BedDouble, CalendarDays, Map as MapIcon, NotebookPen, ShoppingBag, StickyNote, Users, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { gasPerVehicle, gearKeys, itemPrice, privateTotal, vehiclesNeeded } from '../lib/combinations';
+import { gasPerVehicle, gearKeys, itemPrice, vehiclesNeeded } from '../lib/combinations';
 import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
@@ -9,7 +9,7 @@ import { trailMapUrl } from '../lib/trailMaps';
 import { addRange, cx, isLink, linkSite, money, moneyRange, range } from '../lib/util';
 import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
-import { lessonDaysLabel, lessonTitle } from './LessonEditor';
+import { lessonDaysLabel, lessonFacts, lessonPriceLabel, lessonTitle } from './LessonEditor';
 import { Band, Block, Dim, DocHeader, DocSheet, Dot } from './PdfTemplate';
 
 export interface ReportData {
@@ -242,7 +242,7 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
   // lessons
   const lessons = new Map<string, { title: string; shop: string; price: string; days: string; riders: string[]; notes: string }>();
   for (const c of costs) for (const l of c.lessonLines) {
-    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), shop: l.shop.name, price: l.lesson.type === 'group' ? `${m(l.lesson.pricePerPerson)} / day` : `${m(privateTotal(l.lesson))} / day, split`, days: lessonDaysLabel(l.lesson), riders: [], notes: l.lesson.notes };
+    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), shop: l.shop.name, price: `${lessonPriceLabel(l.lesson, m, d.friends.filter((f) => l.lesson.friendIds.includes(f.id)).length || 1)}${l.lesson.type === 'private' && l.lesson.priceType !== 'request' ? ', split' : ''}`, days: [lessonDaysLabel(l.lesson), lessonFacts(l.lesson)].filter(Boolean).join(' · '), riders: [], notes: l.lesson.notes };
     e.riders.push(c.friendId);
     lessons.set(l.lesson.id, e);
   }
@@ -321,6 +321,14 @@ function ClosingNotes({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; 
     const own = !c.outbound && !c.ret ? 'there and back' : !c.outbound ? 'there' : !c.ret ? 'back' : '';
     if (own) lines.push({ key: `own-${c.friendId}`, text: <>🚗 {who} {solo ? 'your' : 'their'} own way {own}</> });
     if (c.quote?.missing.length) lines.push({ key: `miss-${c.friendId}`, text: <>⚠️ {c.quote.shop.name} doesn’t rent {c.quote.missing.map((k) => gearLabel(k).toLowerCase()).join(', ')}{solo ? '' : ` for ${nameOf(d, c.friendId)}`}</> });
+    for (const l of c.lessonLines) {
+      if (l.lesson.priceType !== 'request' && l.lesson.priceType !== 'from') continue;
+      const key = `lesson-${l.lesson.id}`;
+      if (lines.some((x) => x.key === key)) continue;
+      lines.push({ key, text: l.lesson.priceType === 'request'
+        ? <>🎓 {l.shop.name} quotes its lesson on request: it isn’t in the total</>
+        : <>🎓 {l.shop.name}’s lesson is a “from” price: it may cost more</> });
+    }
     if (solo && c.budget && (c.overBy || c.mayExceed)) { // budgets are private: only in the rider's own PDF
       lines.push({ key: `budget-${c.friendId}`, text: <>💸 {solo ? 'You are' : `${nameOf(d, c.friendId)} is`} {c.overBy ? <b className="text-rose-600">{m(c.overBy)} over budget</b> : <b className="text-amber-600">close to the budget ({m(c.budget)})</b>}</> });
     }

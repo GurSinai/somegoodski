@@ -258,18 +258,30 @@ export type GearPriceKey =
   | 'snowboard-boots'
   | 'goggles-otg'; // goggles that fit over glasses
 
+/** A private lesson's price when up to this many riders share it. */
+export interface LessonTier {
+  upTo: number;
+  price: number;
+}
+
 /**
  * A lesson a ski store offers. Group lessons cost each rider the per-person price.
- * A private lesson is priced for `people` riders; its full cost is split between
- * whoever is assigned, so friends can share one.
+ * A private lesson has one price for the whole lesson, split between whoever is
+ * assigned, so friends can share one. Fields marked optional are missing on older lessons.
  */
 export interface LessonOffer {
   id: string;
   type: LessonType;
   dates: ISODate[]; // lesson days
   people: number; // private only: how many riders the price is for
-  pricePerPerson: number; // group: per rider per lesson day, in the store's currency
-  total?: number; // private: the whole lesson per day, split between its riders (older lessons: pricePerPerson × people)
+  pricePerPerson: number; // group: per rider, in the store's currency
+  total?: number; // private: the whole lesson, split between its riders (older lessons: pricePerPerson × people)
+  tiers?: LessonTier[]; // private: prices by group size, used instead of `total`
+  per?: 'day' | 'course'; // course = one price for all its days (missing = day)
+  priceType?: 'exact' | 'from' | 'request'; // from = "from €…", request = the school quotes it (missing = exact)
+  hours?: number; // length of a session
+  time?: string; // e.g. "9:00–12:00"
+  maxPeople?: number; // most riders the school takes
   level: SkillLevel | null;
   friendIds: string[]; // riders attending
   notes: string;

@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { newFriend } from '../store/useStore';
 import type { PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
 import { bestWindows, freeForRange } from './availability';
-import { buildCombos, comboTransferCost, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonShare, shopQuote, transferPairs, transferPerPerson } from './combinations';
+import { buildCombos, comboTransferCost, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonMax, lessonShare, quoteFor, shopQuote, transferPairs, transferPerPerson } from './combinations';
 import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
+import { filterLessons, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
 
 const friend = (id: string, days: string[], extra: Partial<WinterFriend> = {}): WinterFriend => ({ ...newFriend(0, { id, name: id }), availability: days, budget: 0, ...extra });
 
@@ -139,6 +140,61 @@ describe('cost math', () => {
     expect(lessonShare({ ...lesson('private', 2, 0, []), total: 300 }, 3)).toBe(200);
   });
 
+  it('prices whole courses, group sizes and prices on request', () => {
+    // a 3-day course for 374 per person is paid once, not per day
+    expect(lessonShare({ ...lesson('group', 3, 374, []), per: 'course' }, 4)).toBe(374);
+    expect(lessonShare({ ...lesson('private', 3, 0, []), total: 900, per: 'course' }, 3)).toBe(300);
+    const tiered = { ...lesson('private', 1, 0, []), total: 374, tiers: [{ upTo: 4, price: 410 }, { upTo: 2, price: 374 }] };
+    expect(lessonShare(tiered, 2)).toBe(187);
+    expect(lessonShare(tiered, 4)).toBe(102.5);
+    expect(lessonShare(tiered, 5)).toBe(82); // past the largest group: its price, and the limit is flagged
+    expect(lessonMax(tiered)).toBe(4);
+    expect(lessonMax({ ...tiered, maxPeople: 6 })).toBe(6);
+    expect(lessonMax(lesson('private', 1, 0, []))).toBeNull();
+    expect(lessonShare({ ...lesson('group', 2, 50, []), priceType: 'request' }, 2)).toBe(0);
+    expect(lessonShare({ ...lesson('group', 2, 50, []), priceType: 'from' }, 2)).toBe(100);
+  });
+
+  it('filters and sorts lessons', () => {
+    const item = (id: string, name: string, days: number, extra: object): ShopLesson =>
+      ({ shop: { ...shop(name, 'whole-stay', {}), name }, lesson: { ...lesson('private', days, 0, []), id, ...extra } }) as ShopLesson;
+    const list = [
+      item('full', 'Masters', 1, { total: 600, hours: 7.5, maxPeople: 6 }),
+      item('ask', 'Summit', 0, { total: 0, priceType: 'request' }),
+      item('short', 'Neva', 1, { total: 180, hours: 2, maxPeople: 4 }),
+      item('course', 'BASS', 3, { type: 'group', pricePerPerson: 225, per: 'course', hours: 3, maxPeople: 3 }),
+    ];
+    const none = () => 0;
+    const ids = (l: ShopLesson[]) => l.map((x) => x.lesson.id).join();
+    const filter = (f: object) => ids(filterLessons(list, { ...NO_FILTER, ...f }, none));
+    expect(filter({})).toBe('full,ask,short,course');
+    expect(filter({ shopId: 'Neva' })).toBe('short');
+    expect(filter({ days: 'n:1' })).toBe('full,short');
+    expect(filter({ days: 'd:2027-01-12' })).toBe('ask,course'); // 'ask' has no days yet, so it could be then
+    expect(filter({ hours: '2' })).toBe('short');
+    expect(filter({ hours: '5' })).toBe('full');
+    expect(filter({ people: 4 })).toBe('full,ask,short');
+    expect(filter({ maxPrice: 200 })).toBe('short');
+    expect(filter({ maxPrice: 200, people: 4 })).toBe('full,short'); // 600 between 4 is 150 each
+    expect(ids(sortLessons(list, 'store', false, none))).toBe('course,full,short,ask');
+    expect(ids(sortLessons(list, 'price', false, none))).toBe('short,course,full,ask');
+    expect(ids(sortLessons(list, 'price', true, none))).toBe('full,course,short,ask'); // unknown stays last
+    expect(ids(sortLessons(list, 'price', false, none, 4))).toBe('short,full,course,ask');
+    expect(ids(sortLessons(list, 'length', false, none))).toBe('short,course,full,ask');
+    expect(ids(sortLessons(list, 'people', true, none))).toBe('full,short,course,ask');
+    expect(ids(sortLessons(list, 'days', false, none))).toBe('full,short,course,ask');
+  });
+
+  it('never rents gear from a store without rental prices', () => {
+    const school = shop('school', 'whole-stay', {}, [lesson('group', 1, 60, [])]);
+    const withSchool = { ...trip, shops: [school, ...trip.shops] };
+    // needs gloves, which nobody rents: the store missing the fewest items, not the free school
+    const needy = friend('n', [], { gear: { equipment: 'intermediate', pieces: ['boots', 'helmet', 'gloves'] } });
+    expect(quoteFor(withSchool, needy)?.shop.id).toBe('s1');
+    expect(quoteFor({ ...withSchool, shopChoice: { n: 'school' } }, needy)?.shop.id).toBe('s1'); // "everyone at one store" picked it before
+    expect(quoteFor({ ...trip, shops: [school] }, needy)).toBeNull();
+  });
+
   it('pairs transfers by route: both ways, a different airport home, or one each way', () => {
     const t = (id: string, airport: string, price: number, extra: object) =>
       ({ id, airport, type: 'shuttle', provider: '', pricing: 'per-person', currency: 'EUR', price, vehicleCapacity: 8, link: '', notes: '', ...extra }) as TransferOption;
@@ -223,13 +279,13 @@ describe('currency conversion', () => {
       transfers: [{ currency: 'USD', price: 110 }],
       hotels: [{ currency: 'ILS', price: 500 }],
       skiPasses: [{ currency: 'EUR', price: 50 }],
-      shops: [{ currency: 'EUR', prices: { helmet: 5 }, lessons: [{ pricePerPerson: 60 }] }],
+      shops: [{ currency: 'EUR', prices: { helmet: 5 }, lessons: [{ pricePerPerson: 60, tiers: [{ upTo: 2, price: 100 }] }] }],
       expenses: [{ currency: 'EUR', amount: { min: 30, max: 50 } }],
     } as never, makeConverter(fx, 'ILS'));
     expect(t.flights[0]).toMatchObject({ pricePerPerson: 400, trolleyPrice: 40, checkedPrice: 80 });
     expect(t.transfers[0].price).toBeCloseTo(400);
     expect(t.hotels[0].price).toBe(500);
-    expect(t.shops[0]).toMatchObject({ prices: { helmet: 20 }, lessons: [{ pricePerPerson: 240 }] });
+    expect(t.shops[0]).toMatchObject({ prices: { helmet: 20 }, lessons: [{ pricePerPerson: 240, tiers: [{ upTo: 2, price: 400 }] }] });
     expect(t.expenses[0].amount).toEqual({ min: 120, max: 200 });
   });
 });

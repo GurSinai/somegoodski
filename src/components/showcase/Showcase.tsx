@@ -318,13 +318,13 @@ function Extras({ d }: { d: ReportData }) {
     const shops = [...new Set(renters.map((c) => c.quote?.shop.name).filter(Boolean))].join(', ');
     cards.push({ icon: '🎿', title: 'Gear rental', sub: `${shops} · ${renters.length} renting`, price: m(avgOf(renters, (c) => c.rental)), unit: 'average per renter' });
   }
-  const lessons = new Map<string, { title: string; riders: string[]; amount: number }>();
+  const lessons = new Map<string, { title: string; riders: string[]; price: string }>();
   for (const c of d.costs) for (const l of c.lessonLines) {
-    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), riders: [], amount: l.amount };
+    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), riders: [], price: l.lesson.priceType === 'request' ? 'On request' : `${l.lesson.priceType === 'from' ? 'from ' : ''}${m(l.amount)}` };
     e.riders.push(nameOf(c.friendId));
     lessons.set(l.lesson.id, e);
   }
-  for (const l of lessons.values()) cards.push({ icon: '🎓', title: l.title, sub: l.riders.join(', '), price: m(l.amount), unit: 'each' });
+  for (const l of lessons.values()) cards.push({ icon: '🎓', title: l.title, sub: l.riders.join(', '), price: l.price, unit: l.price === 'On request' ? '' : 'each' });
   const expenses = new Map<string, { name: string; amount: Range }>();
   for (const c of d.costs) for (const l of c.expenseLines) if (!expenses.has(l.expense.id)) expenses.set(l.expense.id, { name: l.expense.name, amount: l.amount });
   const icon = (n: string) => (/food|eat|meal|dinner|lunch|grocer|super/i.test(n) ? '🍽️' : /park/i.test(n) ? '🅿️' : /gas|fuel/i.test(n) ? '⛽' : /drink|bar|beer|apr/i.test(n) ? '🍻' : '🧾');

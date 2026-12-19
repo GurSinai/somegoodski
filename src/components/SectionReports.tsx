@@ -1,13 +1,14 @@
 import { format } from 'date-fns';
 import { BedDouble, Bus, LayoutList, MapPin, PlaneLanding, PlaneTakeoff, Receipt, Shirt, Ticket } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { gasPerVehicle, hotelPerPerson, lessonRiders, lessonShare, passPrice, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
+import { gasPerVehicle, hotelPerPerson, lessonRiders, passPrice, rentsGear, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
 import type { Airport, FlightOption, Leg, PricedTrip, Resort, ResortAirport, TransferOption, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
-import { lessonTitle } from './LessonEditor';
+import { shownPrice } from '../lib/lessons';
+import { lessonDaysLabel, lessonFacts, lessonTitle } from './LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport } from './PdfExport';
 import { Block, Dim, DocHeader, DocSheet, type Col, type Row } from './PdfTemplate';
 import { Button, Drawer } from './ui';
@@ -112,7 +113,7 @@ function Overview({ data, sections }: { data: SectionData; sections: ExportSecti
   }
   if (sections.includes('shops')) {
     const q = shopTotals(data)[0];
-    if (q) add('shop', 'Rental', `${q.s.name} · for everyone renting`, data.trip.shops.length, m(q.total));
+    if (q) add('shop', 'Rental', `${q.s.name} · for everyone renting`, data.trip.shops.filter(rentsGear).length, m(q.total));
   }
   if (sections.includes('expenses') && data.trip.expenses.length) {
     add('expenses', 'Expenses', 'all, for the trip', data.trip.expenses.length, moneyRange(expenseTotal(data), data.currency));
@@ -284,7 +285,7 @@ function PassesSection({ data }: { data: SectionData }) {
 function shopTotals(d: SectionData) {
   const days = skiDaysOf(d.trip.dates);
   const renting = d.friends.filter((f) => f.gear.equipment || f.gear.pieces.length);
-  return byPrice(d.trip.shops.map((s) => {
+  return byPrice(d.trip.shops.filter(rentsGear).map((s) => {
     const q = renting.map((f) => shopQuote(s, f, days));
     return { s, total: q.reduce((sum, x) => sum + x.rental, 0), missing: [...new Set(q.flatMap((x) => x.missing))] };
   }), (x) => x.total).sort((a, b) => Number(a.missing.length > 0) - Number(b.missing.length > 0)); // stores with everything first
@@ -295,23 +296,25 @@ function ShopsSection({ data }: { data: SectionData }) {
   const renting = data.friends.filter((f) => f.gear.equipment || f.gear.pieces.length).length;
   const totals = shopTotals(data);
   const lessons = data.trip.shops.flatMap((s) => s.lessons.map((l) => ({ s, l })));
+  const unpriced = data.trip.shops.filter((s) => !rentsGear(s) && !s.lessons.length);
   return (
     <>
       <Block icon={Shirt} color={COST_COLORS.extras} title="Ski stores" note={`${renting} renting`}
         cols={[{ label: 'Store' }, { label: 'Not offered' }, { label: 'Group total', right: true }]}
-        rows={totals.map((x, i) => ({
+        rows={[...totals.map((x, i) => ({
           key: x.s.id,
           best: i === 0 && totals.length > 1 && !x.missing.length,
           cells: [<span className="font-semibold">{x.s.name}</span>, x.missing.length ? <span className="text-amber-600">{x.missing.map((k) => gearLabel(k).toLowerCase()).join(', ')}</span> : <Dim>–</Dim>, m(x.total)],
-        }))} />
+        })), ...unpriced.map((s) => ({ key: s.id, cells: [<span className="font-semibold">{s.name}</span>, <Dim>no prices yet</Dim>, <Dim>–</Dim>] }))]} />
       {lessons.length > 0 && (
         <Block icon={Shirt} color={COST_COLORS.extras} title="Lessons"
           cols={[{ label: 'Lesson' }, { label: 'Store' }, { label: 'Riders' }, { label: 'Per rider', right: true }]}
           rows={lessons.map(({ s, l }) => {
             const riders = lessonRiders(l, data.trip.attendeeIds);
+            const each = shownPrice(l, riders.length);
             return {
               key: `${s.id}-${l.id}`,
-              cells: [<span className="font-semibold">{lessonTitle(l)}</span>, s.name, riders.map((id) => data.friends.find((f) => f.id === id)?.name).filter(Boolean).join(', ') || '–', m(lessonShare(l, riders.length || 1))],
+              cells: [<><span className="font-semibold">{lessonTitle(l)}</span><Dim> · {[lessonDaysLabel(l), lessonFacts(l)].filter(Boolean).join(' · ')}</Dim></>, s.name, riders.map((id) => data.friends.find((f) => f.id === id)?.name).filter(Boolean).join(', ') || '–', each === null ? 'on request' : `${l.priceType === 'from' ? 'from ' : ''}${m(each)}${l.type === 'private' && !riders.length ? ' whole lesson' : ''}${l.per !== 'course' && !l.dates.length ? ' / day' : ''}`],
             };
           })} />
       )}
