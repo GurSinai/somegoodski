@@ -5,7 +5,7 @@ import { bestWindows, freeForRange } from './availability';
 import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemOffers, itemPrice, lessonMax, lessonShare, missingFrom, needsStore, quoteFor, shopQuote, splitQuote, transferPairs, transferPerPerson } from './combinations';
 import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
-import { findStores } from './stores';
+import { findStores, storeSheet } from './stores';
 import { copyLesson, filterLessons, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
 
 const friend = (id: string, days: string[], extra: Partial<WinterFriend> = {}): WinterFriend => ({ ...newFriend(0, { id, name: id }), availability: days, budget: 0, ...extra });
@@ -181,6 +181,8 @@ describe('cost math', () => {
     expect(filter({ days: 'n:1' })).toBe('full,short');
     expect(filter({ days: 'd:2027-01-12' })).toBe('ask,course'); // 'ask' has no days yet, so it could be then
     expect(filter({ hours: '2' })).toBe('short');
+    expect(filter({ hours: '3' })).toBe('short,course'); // 2 h and 3 h lessons are both 2–3 h
+    expect(filter({ hours: '4' })).toBe('course');
     expect(filter({ hours: '5' })).toBe('full');
     expect(filter({ people: 4 })).toBe('full,ask,short');
     expect(filter({ maxPrice: 200 })).toBe('short');
@@ -260,6 +262,19 @@ describe('cost math', () => {
     expect(splitQuote(all, dressed, 6, { jacket: 'clothes', pants: 'outfit' })).toMatchObject({ rental: 60, missing: ['pants'] });
     expect(itemOffers(all, 'pants', 6).map((o) => o.shop.id)).toEqual(['clothes', 'outfit']);
     expect(findStores(all, '', ['pants'], 6).map((x) => x.shop.id)).toEqual(['clothes', 'outfit']);
+  });
+
+  it('lists every store’s prices, the ones renting most first and then the cheapest', () => {
+    const skis = { 'equipment:basic': 40, 'equipment:intermediate': 50, boots: 0, helmet: 10 };
+    const dear = { ...shop('dear', 'whole-stay', { ...skis, helmet: 30 }), boardPrices: true };
+    const cheap = { ...shop('cheap', 'whole-stay', skis), boardPrices: true, notCompared: true };
+    const clothes = { ...shop('clothes', 'per-day', { jacket: 2, pants: 1 }), boardPrices: true };
+    const school = shop('school', 'whole-stay', {}, [lesson('group', 1, 60, [])]);
+    const { keys, rows } = storeSheet([clothes, school, dear, cheap], 'ski', 6);
+    expect(rows.map((r) => [r.shop.id, r.items, r.total])).toEqual([['cheap', 4, 60], ['dear', 4, 80], ['clothes', 2, 18]]); // one pair of skis, not two
+    const at = (i: number, key: string) => rows[i].prices[keys.indexOf(key as never)];
+    expect([at(0, 'boots'), at(0, 'jacket'), at(2, 'jacket'), at(2, 'boots')]).toEqual([0, null, 12, null]);
+    expect(storeSheet([clothes, cheap], 'snowboard', 6).rows.map((r) => r.shop.id)).toEqual(['clothes', 'cheap']);
   });
 
   it('finds stores by what they rent', () => {

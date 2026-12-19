@@ -15,13 +15,14 @@ export type LessonSort = 'store' | 'days' | 'length' | 'price' | 'people';
 export interface LessonFilter {
   shopId: string; // '' = any
   days: string; // '' = any, 'n:2' = lasts 2 days, 'd:2027-02-03' = on that day
-  hours: string; // '' = any, '2' = up to 2 h, '3' = over 2 and up to 3 h, '4', '5' = longer than 4 h
+  hours: string; // '' = any, one of LENGTHS
   maxPrice: number; // per person, 0 = any
   people: number; // how many of you would go, 0 = any
 }
 
 export const NO_FILTER: LessonFilter = { shopId: '', days: '', hours: '', maxPrice: 0, people: 0 };
 
+/** Ranges include both ends, so a 3 h lesson is in 2–3 h and in 3–4 h; only "over 4 h" starts above its number. */
 export const LENGTHS: { value: string; label: string; from: number; to: number }[] = [
   { value: '2', label: 'Up to 2 h', from: 0, to: 2 },
   { value: '3', label: '2–3 h', from: 2, to: 3 },
@@ -43,7 +44,7 @@ export function filterLessons(list: ShopLesson[], f: LessonFilter, ridersOf: (l:
     if (f.shopId && shop.id !== f.shopId) return false;
     if (f.days.startsWith('n:') && l.dates.length !== Number(f.days.slice(2))) return false;
     if (f.days.startsWith('d:') && l.dates.length && !l.dates.includes(f.days.slice(2))) return false;
-    if (length && !(l.hours && l.hours > length.from && l.hours <= length.to)) return false;
+    if (length && !(l.hours && (length.to === Infinity ? l.hours > length.from : l.hours >= length.from) && l.hours <= length.to)) return false;
     if (f.maxPrice) {
       const price = shownPrice(l, ridersOf(l), f.people);
       if (price === null || price > f.maxPrice) return false;

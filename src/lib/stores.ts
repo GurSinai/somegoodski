@@ -1,6 +1,6 @@
-import type { GearPriceKey, GearSlot, RentalShop } from '../types';
+import type { GearPriceKey, GearSlot, GearTier, RentalShop, Sport } from '../types';
 import { itemPrice, rentsGear, slotOf } from './combinations';
-import { GEAR_PRICE_ROWS } from './labels';
+import { GEAR_PRICE_ROWS, GEAR_TIERS } from './labels';
 
 /** Something to look for in a store. */
 export type StoreNeed = 'skis' | 'snowboard' | Exclude<GearSlot, 'equipment'> | 'lessons';
@@ -59,4 +59,32 @@ export function findStores(shops: RentalShop[], search: string, needs: StoreNeed
     })
     // the ones that only include it with something else come after real prices
     .sort((a, b) => Number(a.prices.some((p) => !p.price)) - Number(b.prices.some((p) => !p.price)) || a.total - b.total || Number(rentsGear(b.shop)) - Number(rentsGear(a.shop)) || a.shop.name.localeCompare(b.shop.name));
+}
+
+/** The level of skis or snowboard a store's total counts: one rider takes one pair. */
+export const sheetLevel: GearTier = 'intermediate';
+
+export interface SheetRow {
+  shop: RentalShop;
+  prices: (number | null)[]; // per item, for the whole rental; 0 = included with another item, null = not rented
+  items: number; // how many of the items it rents
+  total: number; // for one rider renting everything it has
+}
+
+/** Every store that rents gear, priced item by item. Those renting the most items come first, then the cheapest in total. */
+export function storeSheet(shops: RentalShop[], sport: Sport, skiDays: number): { keys: GearPriceKey[]; rows: SheetRow[] } {
+  const board = sport === 'snowboard';
+  const levels = GEAR_TIERS.map((t) => `${board ? 'snowboard' : 'equipment'}:${t.value}` as GearPriceKey);
+  const others: GearPriceKey[] = [board ? 'snowboard-boots' : 'boots', 'helmet', 'goggles', 'gloves', 'jacket', 'pants'];
+  const keys = [...levels, ...others];
+  const rows = shops.filter(rentsGear).map((shop): SheetRow => {
+    const price = (k: GearPriceKey) => {
+      const p = itemPrice(shop, k);
+      return p === undefined || p === null ? null : p * (shop.basis === 'per-day' ? skiDays : 1);
+    };
+    const prices = keys.map(price);
+    const level = price(levels[GEAR_TIERS.findIndex((t) => t.value === sheetLevel)]) ?? levels.map(price).find((p) => p !== null) ?? 0;
+    return { shop, prices, items: prices.filter((p) => p !== null).length, total: others.reduce((s, k) => s + (price(k) ?? 0), level) };
+  }).filter((r) => r.items > 0);
+  return { keys, rows: rows.sort((a, b) => b.items - a.items || a.total - b.total || a.shop.name.localeCompare(b.shop.name)) };
 }

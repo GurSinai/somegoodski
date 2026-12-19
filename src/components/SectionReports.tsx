@@ -1,9 +1,10 @@
 import { format } from 'date-fns';
 import { BedDouble, Bus, LayoutList, MapPin, PlaneLanding, PlaneTakeoff, Receipt, Shirt, Ticket } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { buildCombos, comparedStores, coversBoth, gasPerVehicle, gearKeys, hotelPerPerson, lessonRiders, passFor, passPrice, quoteFor, rentsGear, splitsRental, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded, type Combo } from '../lib/combinations';
+import { buildCombos, coversBoth, gasPerVehicle, gearKeys, hotelPerPerson, lessonRiders, passFor, passPrice, quoteFor, rentsGear, transferCost, vacationDaysOf, vehiclesNeeded, type Combo } from '../lib/combinations';
 import { formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
-import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
+import { liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
+import { storeSheet } from '../lib/stores';
 import { cx, money, moneyRange } from '../lib/util';
 import type { Airport, FlightOption, HotelOption, Leg, LessonOffer, PricedTrip, RentalShop, Resort, ResortAirport, TransferOption, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
@@ -12,6 +13,7 @@ import { lessonDaysLabel, lessonFacts, lessonTitle } from './LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport } from './PdfExport';
 import { Block, Dim, DocHeader, DocSheet, type Col, type Row } from './PdfTemplate';
 import RentalByPerson from './RentalByPerson';
+import StorePriceSheet from './StorePriceSheet';
 import { Button, Drawer, Segmented } from './ui';
 
 /** Sections of a trip that can be exported; `airports` combines flights and transfers per airport. */
@@ -23,7 +25,7 @@ export const EXPORT_SECTIONS: { value: ExportSection; label: string; hint: strin
   { value: 'transfers', label: 'Transfers', hint: 'By airport' },
   { value: 'hotels', label: 'Hotels', hint: 'Price per person for the stay' },
   { value: 'skiPasses', label: 'Ski passes', hint: 'Price for the ski days' },
-  { value: 'shops', label: 'Ski stores', hint: 'Rental for everyone going, and lessons' },
+  { value: 'shops', label: 'Ski stores', hint: 'Rental prices item by item, and lessons' },
   { value: 'expenses', label: 'Expenses', hint: 'Shared and personal costs' },
 ];
 
@@ -76,6 +78,7 @@ const namesOf = (d: SectionData, ids: string[]) =>
 export function TripDocument({ data, sections }: { data: SectionData; sections: ExportPick[] }) {
   const combo = sections.some((s) => s.mode === 'chosen') ? chosenCombo(data) : null;
   const chosenOnly = sections.every((s) => s.mode === 'chosen');
+  const storesOnly = sections.every((s) => s.section === 'shops');
   const n = data.trip.attendeeIds.length;
   const facts: [string, string][] = [
     ['Dates', formatRange(data.trip.dates)],
@@ -84,11 +87,11 @@ export function TripDocument({ data, sections }: { data: SectionData; sections: 
     ['Prices', `${data.currency}, per person`],
   ];
   return (
-    <DocSheet legend={chosenOnly ? '' : undefined}>
+    <DocSheet legend={chosenOnly || storesOnly ? '' : undefined}>
       <DocHeader kicker={data.vacation.name} title={data.resort?.name.split(' – ')[0] ?? 'Trip'} sub={data.resort?.country} facts={facts} />
       <div className="space-y-5">
-        {/* one chosen section says it all by itself */}
-        {!(chosenOnly && sections.length === 1) && <Overview data={data} sections={sections} combo={combo} />}
+        {/* one chosen section, or the stores' price sheet, says it all by itself */}
+        {!(sections.length === 1 && (chosenOnly || storesOnly)) && <Overview data={data} sections={sections} combo={combo} />}
         {sections.map((s) => (s.mode === 'chosen' ? <ChosenSection key={s.section} data={data} section={s.section} combo={combo} /> : <Section key={s.section} data={data} section={s.section} />))}
       </div>
     </DocSheet>
@@ -141,9 +144,8 @@ function Overview({ data, sections: picks, combo }: { data: SectionData; section
     if (p) add('pass', 'Ski pass', p.name, skiPasses.length, m(passPrice(p, days)));
   }
   if (sections.includes('shops')) {
-    const q = shopTotals(data)[0];
-    if (q?.missing.length) add('shop', 'Rental', 'No single store has everything', comparedStores(data.trip.shops).length, '–');
-    else if (q) add('shop', 'Rental', `${q.s.name} · for everyone renting`, comparedStores(data.trip.shops).length, m(q.total));
+    const { keys, rows: stores } = storeSheet(data.trip.shops, sportsOf(data)[0], days);
+    if (stores.length) add('shop', 'Rental', `${stores[0].shop.name} · rents the most (${stores[0].items} of ${keys.length} items)`, stores.length, m(stores[0].total));
   }
   if (sections.includes('expenses') && data.trip.expenses.length) {
     add('expenses', 'Expenses', 'all, for the trip', data.trip.expenses.length, moneyRange(expenseTotal(data), data.currency));
@@ -432,33 +434,23 @@ function PassesSection({ data }: { data: SectionData }) {
   );
 }
 
-function shopTotals(d: SectionData) {
-  const days = skiDaysOf(d.trip.dates);
-  const renting = d.friends.filter((f) => f.gear.equipment || f.gear.pieces.length);
-  const compared = comparedStores(d.trip.shops);
-  return byPrice(d.trip.shops.filter(rentsGear).map((s) => {
-    const q = renting.map((f) => shopQuote(s, f, days));
-    return { s, compared: compared.includes(s), total: q.reduce((sum, x) => sum + x.rental, 0), missing: [...new Set(q.flatMap((x) => x.missing))], gaps: q.reduce((sum, x) => sum + x.missing.length, 0) };
-  }), (x) => x.total).sort((a, b) => Number(b.compared) - Number(a.compared) || a.gaps - b.gaps); // the compared ones, then those with the most of what's needed
-}
+/** The kinds of gear the group goes on (skis when nobody has said). */
+const sportsOf = (d: SectionData) => {
+  const sports = (['ski', 'snowboard'] as const).filter((x) => d.friends.some((f) => f.sport === x));
+  return sports.length ? sports : (['ski'] as const);
+};
 
+/** Every store's prices, item by item, then its lessons. */
 function ShopsSection({ data }: { data: SectionData }) {
-  const m = (v: number) => money(v, data.currency);
-  const renting = data.friends.filter((f) => f.gear.equipment || f.gear.pieces.length).length;
-  const totals = shopTotals(data);
   const lessons = allLessons(data);
-  const unpriced = data.trip.shops.filter((s) => !rentsGear(s) && !s.lessons.length);
-  const splitters = renters(data).filter((r) => splitsRental(data.trip, r.f.id));
+  const { shops } = data.trip;
+  const unpriced = shops.filter((s) => !rentsGear(s) && !s.lessons.length);
   return (
     <>
-      <Block icon={Shirt} color={COST_COLORS.extras} title="Ski stores" note={`${renting} renting`}
-        cols={[{ label: 'Store' }, { label: 'Not offered' }, { label: 'Group total', right: true }]}
-        rows={[...totals.map((x, i) => ({
-          key: x.s.id,
-          best: i === 0 && totals.length > 1 && !x.missing.length,
-          cells: [<><span className="font-semibold">{x.s.name}</span>{!x.compared && <Dim> · not compared</Dim>}</>, x.missing.length ? <span className="text-amber-600">{x.missing.map((k) => gearLabel(k).toLowerCase()).join(', ')}</span> : <Dim>–</Dim>, m(x.total)],
-        })), ...unpriced.map((s) => ({ key: s.id, cells: [<span className="font-semibold">{s.name}</span>, <Dim>no prices yet</Dim>, <Dim>–</Dim>] }))]} />
-      {splitters.length > 0 && <RentalByPerson title="Split between stores" riders={splitters} currency={data.currency} />}
+      {shops.some(rentsGear)
+        ? sportsOf(data).map((sport) => <StorePriceSheet key={sport} shops={shops} sport={sport} skiDays={skiDaysOf(data.trip.dates)} currency={data.currency} />)
+        : <Block icon={Shirt} color={COST_COLORS.extras} title="Ski stores" cols={[]} rows={[]} empty="No store has rental prices yet" />}
+      {unpriced.length > 0 && <p className="text-[10.5px] text-slate-500">No prices entered yet: {unpriced.map((s) => s.name).join(', ')}</p>}
       {lessons.length > 0 && <LessonsBlock data={data} lessons={lessons} />}
     </>
   );
