@@ -25,7 +25,7 @@ const keysFor = (need: StoreNeed): GearPriceKey[] =>
 export function needPrice(shop: RentalShop, need: StoreNeed, skiDays: number): { price: number; from: boolean } | null {
   const prices = keysFor(need).map((k) => itemPrice(shop, k)).filter((p): p is number => p !== undefined && p !== null);
   if (!prices.length) return null;
-  const low = Math.min(...prices);
+  const low = Math.min(...prices); // 0 = only included with something else
   return { price: low * (shop.basis === 'per-day' ? skiDays : 1), from: prices.some((p) => p !== low) };
 }
 
@@ -57,5 +57,6 @@ export function findStores(shops: RentalShop[], search: string, needs: StoreNeed
       });
       return prices.length === gear.length ? [{ shop, prices, total: prices.reduce((s, p) => s + p.price, 0) }] : [];
     })
-    .sort((a, b) => a.total - b.total || Number(rentsGear(b.shop)) - Number(rentsGear(a.shop)) || a.shop.name.localeCompare(b.shop.name));
+    // the ones that only include it with something else come after real prices
+    .sort((a, b) => Number(a.prices.some((p) => !p.price)) - Number(b.prices.some((p) => !p.price)) || a.total - b.total || Number(rentsGear(b.shop)) - Number(rentsGear(a.shop)) || a.shop.name.localeCompare(b.shop.name));
 }

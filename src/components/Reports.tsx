@@ -204,16 +204,23 @@ function TravelAndStay({ d, costs, solo }: { d: ReportData; costs: FriendCost[];
 
 /* ───────────────────────── everything else ───────────────────────── */
 
-/** Rental by item, lessons, bags and expenses: one row per item, its unit price, then notes. */
+/** Each store with what's rented and booked there, then bags and expenses: one row per item, its unit price, then notes. */
 function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: boolean }) {
   const m = (n: number) => money(n, d.currency);
   const mr = (r: Range) => moneyRange(r, d.currency);
-  const rows: { key: string; color: string; item: ReactNode; price: string }[] = [];
+  interface Item { key: string; color: string; item: ReactNode; price: string }
+  const rows: Item[] = []; // bags and expenses, which belong to no store
+  const stores = new Map<string, { name: string; total: number; riders: Set<string>; items: Item[] }>();
+  const storeOf = (s: { id: string; name: string }) => {
+    const g = stores.get(s.id) ?? { name: s.name, total: 0, riders: new Set<string>(), items: [] };
+    stores.set(s.id, g);
+    return g;
+  };
   const notes: Note[] = [];
   const ids = costs.map((c) => c.friendId);
 
   // rental, by store and item
-  const rental = new Map<string, { label: string; shop: string; price: string; riders: string[] }>();
+  const rental = new Map<string, { label: string; shopId: string; price: string; riders: string[] }>();
   const shops = new Map<string, { name: string; basis: string; link: string; notes: string; riders: string[] }>();
   for (const c of costs) {
     if (!c.quote || !c.rental) continue;
@@ -223,29 +230,35 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
       shop.riders.push(c.friendId);
       shops.set(s.id, shop);
     }
-    for (const { shop: s, key: k } of c.quote.items) {
-      const e = rental.get(`${s.id}|${k}`) ?? { label: gearLabel(k), shop: s.name, price: `${m(itemPrice(s, k)!)} / ${s.basis === 'per-day' ? 'day' : 'stay'}`, riders: [] };
+    for (const { shop: s, key: k, price } of c.quote.items) {
+      const group = storeOf(s);
+      group.total += price;
+      group.riders.add(c.friendId);
+      const e = rental.get(`${s.id}|${k}`) ?? { label: gearLabel(k), shopId: s.id, price: itemPrice(s, k) ? `${m(itemPrice(s, k)!)} / ${s.basis === 'per-day' ? 'day' : 'stay'}` : 'included', riders: [] };
       e.riders.push(c.friendId);
       rental.set(`${s.id}|${k}`, e);
     }
   }
   for (const [key, r] of rental) {
-    rows.push({
+    stores.get(r.shopId)!.items.push({
       key, color: COST_COLORS.extras, price: r.price,
-      item: <>{r.label}{shops.size > 1 && <Dim> · {r.shop}</Dim>}{!solo && <Dim> · {r.riders.length === 1 ? nameOf(d, r.riders[0]) : `× ${r.riders.length}`}</Dim>}</>,
+      item: <>{r.label}{stores.get(r.shopId)!.riders.size > 1 && <Dim> · {r.riders.length === 1 ? nameOf(d, r.riders[0]) : `× ${r.riders.length}`}</Dim>}</>,
     });
   }
   for (const [id, s] of shops) notes.push({ key: id, label: 'Rental', color: COST_COLORS.extras, parts: [<b>{s.name}</b>, s.basis, forWhom(d, s.riders, solo), <LinkOut url={s.link} />], memo: s.notes });
 
   // lessons
-  const lessons = new Map<string, { title: string; shop: string; price: string; days: string; riders: string[]; notes: string }>();
+  const lessons = new Map<string, { title: string; shopId: string; price: string; days: string; riders: string[]; notes: string }>();
   for (const c of costs) for (const l of c.lessonLines) {
-    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), shop: l.shop.name, price: `${lessonPriceLabel(l.lesson, m, d.friends.filter((f) => l.lesson.friendIds.includes(f.id)).length || 1)}${l.lesson.type === 'private' && l.lesson.priceType !== 'request' ? ', split' : ''}`, days: [lessonDaysLabel(l.lesson), lessonFacts(l.lesson)].filter(Boolean).join(' · '), riders: [], notes: l.lesson.notes };
+    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), shopId: l.shop.id, price: `${lessonPriceLabel(l.lesson, m, d.friends.filter((f) => l.lesson.friendIds.includes(f.id)).length || 1)}${l.lesson.type === 'private' && l.lesson.priceType !== 'request' ? ', split' : ''}`, days: [lessonDaysLabel(l.lesson), lessonFacts(l.lesson)].filter(Boolean).join(' · '), riders: [], notes: l.lesson.notes };
     e.riders.push(c.friendId);
     lessons.set(l.lesson.id, e);
+    const group = storeOf(l.shop);
+    group.total += l.amount;
+    group.riders.add(c.friendId);
   }
   for (const [id, l] of lessons) {
-    rows.push({ key: id, color: '#f43f5e', item: <>{l.title}<Dim> · {l.shop}</Dim></>, price: l.price });
+    stores.get(l.shopId)!.items.push({ key: id, color: '#f43f5e', item: <>{l.title}{stores.get(l.shopId)!.riders.size > 1 && <Dim> · {l.riders.length === 1 ? nameOf(d, l.riders[0]) : `× ${l.riders.length}`}</Dim>}</>, price: l.price });
     notes.push({ key: id, label: 'Lesson', color: '#f43f5e', parts: [<b>{l.title}</b>, l.days, forWhom(d, l.riders, solo)], memo: l.notes });
   }
 
@@ -265,7 +278,19 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
     if (e.notes.trim()) notes.push({ key: e.id, label: 'Expense', color: '#fb923c', parts: [<b>{e.name}</b>], memo: e.notes });
   }
 
-  if (!rows.length) return null;
+  if (!rows.length && !stores.size) return null;
+  const line = (r: Item) => (
+    <tr key={r.key} className="border-t border-slate-100">
+      <td className={cx('py-1.5 pr-3', stores.size ? 'pl-6' : 'pl-3')}><Dot color={r.color} />{r.item}</td>
+      <td className="whitespace-nowrap px-3 py-1.5 text-right font-extrabold">{r.price}</td>
+    </tr>
+  );
+  const heading = (key: string, title: ReactNode, right: ReactNode) => (
+    <tr key={key} className="border-t-2 border-slate-200 bg-slate-50">
+      <td className="px-3 py-2 text-[12px] font-extrabold text-slate-800">{title}</td>
+      <td className="whitespace-nowrap px-3 py-2 text-right text-[11px] text-slate-500">{right}</td>
+    </tr>
+  );
   return (
     <div data-pdf-block className="overflow-hidden rounded-lg border border-slate-200">
       <Band icon={ShoppingBag} color={COST_COLORS.extras} title="Rental, lessons & extras" note="unit prices" />
@@ -277,12 +302,12 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.key} className="border-t border-slate-100">
-              <td className="px-3 py-1.5"><Dot color={r.color} />{r.item}</td>
-              <td className="whitespace-nowrap px-3 py-1.5 text-right font-extrabold">{r.price}</td>
-            </tr>
-          ))}
+          {[...stores].map(([id, g]) => [
+            heading(id, <>{g.name} <span className="font-normal">{forWhom(d, [...g.riders], solo)}</span></>, g.total > 0 && <><b className="text-[12.5px] text-slate-800">{m(g.total)}</b> in total</>),
+            ...g.items.map(line),
+          ])}
+          {stores.size > 0 && rows.length > 0 && heading('other', 'Bags & expenses', null)}
+          {rows.map(line)}
         </tbody>
       </table>
       <Notes notes={notes} />

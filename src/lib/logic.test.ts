@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { newFriend } from '../store/useStore';
-import type { PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
+import type { GearPiece, PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
 import { bestWindows, freeForRange } from './availability';
-import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonMax, lessonShare, missingFrom, needsStore, quoteFor, shopQuote, splitQuote, transferPairs, transferPerPerson } from './combinations';
+import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemOffers, itemPrice, lessonMax, lessonShare, missingFrom, needsStore, quoteFor, shopQuote, splitQuote, transferPairs, transferPerPerson } from './combinations';
 import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
 import { findStores } from './stores';
@@ -218,7 +218,6 @@ describe('cost math', () => {
     expect(needsStore(none)).toBe(true);
     expect(buildCombos({ ...trip, shops: [skis, clothes], attendeeIds: ['f'] }, [f])[0].costs[0].rental).toBe(0);
     expect(at([skis, clothes], { f: 'skis' })).toMatchObject({ rental: 100, shops: [{ id: 'skis' }], missing: ['jacket', 'pants'] });
-    expect(at([skis, clothes], { f: 'split' })).toMatchObject({ rental: 160, missing: [] });
     // nothing to rent isn't a problem
     expect(needsStore(quoteFor({ ...trip, shops: [skis, clothes] }, friend('x', [], { gear: { equipment: null, pieces: [] } })))).toBe(false);
   });
@@ -232,21 +231,35 @@ describe('cost math', () => {
     const at = (q: ReturnType<typeof quoteFor>) => q!.items.map((i) => `${i.key}@${i.shop.id}`).join(' ');
 
     expect(quoteFor({ ...trip, shops }, f)).toMatchObject({ rental: 245, shops: [{ id: 'full' }], missing: [] });
-    const split = quoteFor({ ...trip, shops, shopChoice: { f: 'split' } }, f)!;
-    expect(split.rental).toBe(175);
-    expect(split.shops.map((s) => s.id)).toEqual(['skis', 'clothes']);
-    expect(at(split)).toBe('equipment:intermediate@skis boots@skis helmet@skis jacket@clothes pants@clothes'); // equal boots and helmets: no extra store
-    // one item moved to another store; a pick that isn't compared any more goes back to the cheapest
-    const picked = { ...trip, shops, shopChoice: { f: 'split' }, shopSplit: { f: { equipment: 'full', jacket: 'gone' } } };
-    expect(quoteFor(picked, f)).toMatchObject({ rental: 195 });
-    expect(quoteFor({ ...picked, shops: [clothes, skis, { ...full, notCompared: true }] }, f)!.rental).toBe(175);
-    // nothing has gloves
-    const cold = friend('f', [], { gear: { equipment: 'intermediate', pieces: ['gloves', 'jacket'] } });
-    const q = splitQuote([skis, clothes], cold, 6)!;
-    expect(q).toMatchObject({ rental: 110, missing: ['gloves'] });
-    expect(missingFrom(q)).toBe('skis and clothes don’t rent');
-    const rider = { f: { ...f } }.f;
-    expect(buildCombos({ ...trip, shops, attendeeIds: ['f'], shopChoice: { f: 'split' } }, [rider])[0].costs[0].rental).toBe(175);
+    // splitting picks nothing by itself
+    const split = (picks: object, list: RentalShop[] = shops) => quoteFor({ ...trip, shops: list, shopChoice: { f: 'split' }, shopSplit: { f: picks } }, f)!;
+    expect(split({})).toMatchObject({ rental: 0, shops: [], items: [] });
+    expect(split({}).missing).toHaveLength(5);
+    expect(needsStore(split({}))).toBe(false); // that's for riders nobody chose anything for
+    const some = split({ equipment: 'skis', boots: 'skis', jacket: 'clothes', pants: 'gone' });
+    expect(at(some)).toBe('equipment:intermediate@skis boots@skis jacket@clothes');
+    expect(some).toMatchObject({ rental: 130, missing: ['helmet', 'pants'], shops: [{ id: 'skis' }, { id: 'clothes' }] });
+    expect(missingFrom(some)).toBe('No store picked for');
+    // a picked store counts even when it's left out of the comparison
+    expect(split({ equipment: 'full' }, [clothes, skis, { ...full, notCompared: true }]).rental).toBe(100);
+    expect(splitQuote([skis, clothes], f, 6, { gloves: 'skis' }).items).toEqual([]);
+    expect(buildCombos({ ...trip, shops, attendeeIds: ['f'], shopChoice: { f: 'split' }, shopSplit: { f: { equipment: 'skis' } } }, [f])[0].costs[0].rental).toBe(80);
+  });
+
+  it('treats a price of 0 as included with something else, never as free by itself', () => {
+    const pack = shop('pack', 'whole-stay', { 'equipment:intermediate': 100, boots: 0, helmet: 10 });
+    const outfit = shop('outfit', 'whole-stay', { jacket: 103, pants: 0 });
+    const clothes = shop('clothes', 'whole-stay', { jacket: 60, pants: 50 });
+    const rider = (equipment: 'intermediate' | null, pieces: GearPiece[]) => friend('f', [], { gear: { equipment, pieces } });
+    const all = [pack, outfit, clothes];
+    expect(shopQuote(pack, rider('intermediate', ['boots']), 6)).toMatchObject({ rental: 100, missing: [] });
+    expect(shopQuote(pack, rider(null, ['boots', 'helmet']), 6)).toMatchObject({ rental: 10, missing: ['boots'] });
+    expect(quoteFor({ ...trip, shops: all }, rider(null, ['pants']))).toMatchObject({ rental: 50, shops: [{ id: 'clothes' }] });
+    const dressed = rider(null, ['jacket', 'pants']);
+    expect(splitQuote(all, dressed, 6, { jacket: 'outfit', pants: 'outfit' })).toMatchObject({ rental: 103, missing: [] });
+    expect(splitQuote(all, dressed, 6, { jacket: 'clothes', pants: 'outfit' })).toMatchObject({ rental: 60, missing: ['pants'] });
+    expect(itemOffers(all, 'pants', 6).map((o) => o.shop.id)).toEqual(['clothes', 'outfit']);
+    expect(findStores(all, '', ['pants'], 6).map((x) => x.shop.id)).toEqual(['clothes', 'outfit']);
   });
 
   it('finds stores by what they rent', () => {

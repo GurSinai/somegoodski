@@ -296,7 +296,7 @@ export interface RentalShop {
   name: string;
   basis: PriceBasis;
   currency: Currency;
-  prices: Partial<Record<GearPriceKey, number>>; // missing = not offered
+  prices: Partial<Record<GearPriceKey, number>>; // missing = not offered, 0 = only included with something else (boots in a ski pack)
   boardPrices?: boolean; // snowboards are priced apart (older stores had one price for skis or snowboard)
   notCompared?: boolean; // taken out of the rental comparison, so nobody is sent there by default
   lessons: LessonOffer[];
@@ -345,7 +345,7 @@ export interface Trip {
   hotelChoice?: Record<string, string>;
   /** Per-friend rental shop, or 'split' to rent from several; missing = the cheapest shop that has everything they need, if there is one. */
   shopChoice: Record<string, string>;
-  /** For friends who split: the shop picked for an item (missing = the cheapest one for it). */
+  /** For friends who split: the shop picked for an item (missing = not picked yet). */
   shopSplit?: Record<string, Partial<Record<GearSlot, string>>>;
   selectedComboId: string | null;
   createdAt: string;

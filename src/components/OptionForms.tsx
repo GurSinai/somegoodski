@@ -356,7 +356,7 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
             </div>
             <div className="rounded-2xl bg-slate-50/80 p-4">
               <span className="label">Item prices ({currency}{s.basis === 'per-day' ? ' / day' : ', whole rental'}) · leave empty if not offered</span>
-              <p className="-mt-1 mb-3 text-xs text-slate-400">For a ski school that doesn’t rent, leave them all empty: it stays out of the rental comparison.</p>
+              <p className="-mt-1 mb-3 text-xs text-slate-400">For a ski school that doesn’t rent, leave them all empty: it stays out of the rental comparison. Enter 0 only for something that comes with another item, like boots in a ski pack or an outfit’s pants.</p>
               <div className="space-y-4">
                 {GEAR_PRICE_GROUPS.map((g) => (
                   <div key={g.title}>

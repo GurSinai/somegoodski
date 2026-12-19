@@ -54,7 +54,7 @@ interface Actions {
   setPassChoice: (tripId: string, friendId: string, passId: string | null) => void;
   /** A store, 'split' (each item where it's cheapest) or null (the cheapest store). Forgets the items' own stores. */
   setShopChoice: (tripId: string, friendId: string, shopId: string | null) => void;
-  /** Rents one item at a store, splitting the friend's rental; null = wherever it's cheapest. */
+  /** Rents one item at a store, splitting the friend's rental; null = not picked yet. */
   setItemShop: (tripId: string, friendId: string, slot: GearSlot, shopId: string | null) => void;
   // resorts & airports
   addResort: (r: Omit<Resort, 'id'>) => string;

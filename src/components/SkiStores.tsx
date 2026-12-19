@@ -1,8 +1,8 @@
 import { AlertTriangle, Check, ChevronDown, ExternalLink, PiggyBank, Plus, RotateCcw, Search, Table2, X } from 'lucide-react';
 import { useState } from 'react';
-import { cheaperLeftOut, comparedStores, gearKeys, itemOffers, needsStore, quoteFor, rentsGear, shopQuote, slotOf, splitQuote, splitsRental, type RentalQuote } from '../lib/combinations';
+import { cheaperLeftOut, comparedStores, gearKeys, isIncluded, itemOffers, needsStore, quoteFor, rentalPrice, rentsGear, shopQuote, slotOf, splitsRental, type RentalQuote, type RentedItem } from '../lib/combinations';
 import { skiDaysOf } from '../lib/dates';
-import { askLabels, gearLabel } from '../lib/labels';
+import { askLabels, comesWith, gearLabel } from '../lib/labels';
 import { findStores, STORE_NEEDS, storeRents, type StoreNeed } from '../lib/stores';
 import { cx, money } from '../lib/util';
 import { useStore } from '../store/useStore';
@@ -108,7 +108,7 @@ function StoreList({ trip, edit, compare }: { trip: PricedTrip; edit: EditFn; co
                     <span className="block font-semibold">{s.name}</span>
                     <span className="block text-xs text-slate-500">
                       {prices.length
-                        ? prices.map((p) => `${label(p.need)} ${p.from ? 'from ' : ''}${m(p.price)}`).join(' · ')
+                        ? prices.map((p) => (p.price ? `${label(p.need)} ${p.from ? 'from ' : ''}${m(p.price)}` : `${label(p.need)} included with other gear`)).join(' · ')
                         : [rents.map((r) => r.label).join(', '), s.lessons.length && plural(s.lessons.length, 'lesson')].filter(Boolean).join(' · ') || 'No prices yet'}
                     </span>
                   </button>
@@ -157,6 +157,7 @@ function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: Win
   const leftOut = trip.shops.filter((s) => rentsGear(s) && !stores.includes(s));
   const rows = renters.map((f) => ({ f, quote: quoteFor(trip, f)! }));
   const unplaced = rows.filter((r) => needsStore(r.quote)).map((r) => r.f);
+  const counted = rows.filter((r) => r.quote.items.length).length;
   // not for riders who split (their list shows those stores), nor where no store has everything:
   // choosing how someone rents must never bring up a new notice
   const cheaper = cheaperLeftOut(trip.shops, renters.filter((f) => !splitsRental(trip, f.id) && stores.some((s) => !shopQuote(s, f, days).missing.length)), days);
@@ -174,7 +175,7 @@ function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: Win
       <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-4">
         <div>
           <h3 className="text-lg font-bold">Gear rental</h3>
-          <p className="text-sm text-slate-500"><b className="text-slate-900">{m(total)}</b> for {unplaced.length > 0 ? `${renters.length - unplaced.length} of ` : ''}{plural(renters.length, 'rider')}, {plural(days, 'ski day')}</p>
+          <p className="text-sm text-slate-500"><b className="text-slate-900">{m(total)}</b> for {counted < renters.length ? `${counted} of ` : ''}{plural(renters.length, 'rider')}, {plural(days, 'ski day')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {renters.some((f) => trip.shopChoice[f.id]) && (
@@ -214,6 +215,7 @@ function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: Win
         {rows.map(({ f, quote }) => {
           const open = openId === f.id;
           const noStore = needsStore(quote);
+          const nothing = noStore || (!!quote.split && !quote.items.length); // no store at all yet
           return (
             <li key={f.id}>
               <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? '' : f.id)} className="flex w-full items-center gap-3 px-6 py-3 text-left transition hover:bg-slate-50/70">
@@ -227,14 +229,14 @@ function GearRental({ trip, friends, compare }: { trip: PricedTrip; friends: Win
                   ))}
                   {noStore
                     ? <span className="block text-xs text-amber-700">{whyNoStore(f, stores, leftOut, days)}</span>
-                    : quote.missing.length > 0 && <span className="block text-xs text-amber-600">Still missing {listOf(quote.missing)}</span>}
+                    : quote.missing.length > 0 && <span className="block text-xs text-amber-600">{quote.split ? 'Still to pick:' : 'Still missing'} {listOf(quote.missing)}</span>}
                 </span>
-                {noStore
-                  ? <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800"><AlertTriangle size={12} /> Pick a store</span>
+                {nothing
+                  ? <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800"><AlertTriangle size={12} /> {noStore ? 'Pick a store' : 'Pick stores'}</span>
                   : <span className="font-extrabold">{m(quote.rental)}</span>}
                 <ChevronDown size={16} className={cx('shrink-0 text-slate-300 transition-transform', open && 'rotate-180')} />
               </button>
-              {open && <RiderRental trip={trip} f={f} quote={quote} stores={stores} leftOut={leftOut} days={days} m={m} compare={compare} />}
+              {open && <RiderRental trip={trip} f={f} quote={quote} stores={stores} leftOut={leftOut} days={days} m={m} />}
             </li>
           );
         })}
@@ -260,11 +262,10 @@ interface PickProps {
 }
 
 /** One rider's choice: everything at one store, or a store per item. */
-function RiderRental({ trip, f, quote, stores, leftOut, days, m, compare }: PickProps & { f: WinterFriend; quote: RentalQuote }) {
+function RiderRental({ trip, f, quote, stores, leftOut, days, m }: Omit<PickProps, 'compare'> & { f: WinterFriend; quote: RentalQuote }) {
   const setShopChoice = useStore((s) => s.setShopChoice);
   const setItemShop = useStore((s) => s.setItemShop);
   const split = splitsRental(trip, f.id);
-  const cheapest = splitQuote(stores, f, days); // where each item goes without a pick
   // a store with none of their gear isn't an option
   const quotes = stores.map((s) => shopQuote(s, f, days)).filter((q) => q.missing.length < gearKeys(f).length || quote.shops.includes(q.shop)).sort((a, b) => a.missing.length - b.missing.length || a.rental - b.rental);
 
@@ -278,24 +279,24 @@ function RiderRental({ trip, f, quote, stores, leftOut, days, m, compare }: Pick
             const slot = slotOf(key);
             const offers = itemOffers(stores, key, days);
             const others = itemOffers(leftOut, key, days);
-            const picked = trip.shopSplit?.[f.id]?.[slot];
-            const auto = cheapest?.items.find((i) => i.key === key);
             const now = quote.items.find((i) => i.key === key);
+            // something a store only includes with another item can be picked once that item comes from there
+            const option = (o: RentedItem) => {
+              const free = isIncluded(o.shop, key);
+              const ready = rentalPrice(o.shop, key, quote.items.filter((i) => i.shop === o.shop).map((i) => i.key)) !== undefined;
+              return <option key={o.shop.id} value={o.shop.id} disabled={!ready}>{o.shop.name} · {!free ? m(o.price) : ready ? `included with ${comesWith(key)}` : `only with ${comesWith(key)}`}</option>;
+            };
             return (
               <label key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[10rem_minmax(0,22rem)_5rem]">
                 <span className="text-slate-600">{gearLabel(key)}</span>
                 {offers.length + others.length > 0 ? (
-                  <select className="input order-last col-span-2 py-2 sm:order-none sm:col-span-1" value={offers.some((o) => o.shop.id === picked) ? picked : ''} onChange={(e) => {
-                    const id = e.target.value;
-                    if (others.some((o) => o.shop.id === id)) compare(id, true);
-                    setItemShop(trip.id, f.id, slot, id || null);
-                  }}>
-                    <option value="">{auto ? `Cheapest: ${auto.shop.name} · ${m(auto.price)}` : 'Only in stores you left out'}</option>
-                    {offers.map((o) => <option key={o.shop.id} value={o.shop.id}>{o.shop.name} · {m(o.price)}</option>)}
-                    {others.length > 0 && <optgroup label="Not compared">{others.map((o) => <option key={o.shop.id} value={o.shop.id}>{o.shop.name} · {m(o.price)}</option>)}</optgroup>}
+                  <select className="input order-last col-span-2 py-2 sm:order-none sm:col-span-1" value={now?.shop.id ?? ''} onChange={(e) => setItemShop(trip.id, f.id, slot, e.target.value || null)}>
+                    <option value="">Pick a store</option>
+                    {offers.map(option)}
+                    {others.length > 0 && <optgroup label="Not compared">{others.map(option)}</optgroup>}
                   </select>
                 ) : <span className="order-last col-span-2 text-xs text-amber-600 sm:order-none sm:col-span-1">No store has a price for this yet</span>}
-                <span className="text-right font-semibold">{now ? m(now.price) : '–'}</span>
+                <span className="text-right font-semibold">{!now ? '–' : now.price ? m(now.price) : 'included'}</span>
               </label>
             );
           })}

@@ -38,7 +38,7 @@ export function convertTrip(trip: Trip, cv: Converter): Trip {
     skiPasses: trip.skiPasses.map((p) => ({ ...p, price: cv(p.price, p.currency) })),
     shops: trip.shops.map((s) => ({
       ...s,
-      prices: Object.fromEntries(Object.entries(s.prices).map(([k, v]) => [k, cv(v as number, s.currency)])),
+      prices: Object.fromEntries(Object.entries(s.prices).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, cv(v as number, s.currency)])),
       lessons: s.lessons.map((l) => ({ ...l, pricePerPerson: cv(l.pricePerPerson, s.currency), total: l.total === undefined ? undefined : cv(l.total, s.currency), tiers: l.tiers?.map((t) => ({ ...t, price: cv(t.price, s.currency) })) })),
     })),
     expenses: trip.expenses.map((e) => ({ ...e, amount: { min: cv(e.amount.min, e.currency), max: cv(e.amount.max, e.currency) } })),

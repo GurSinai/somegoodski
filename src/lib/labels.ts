@@ -117,5 +117,9 @@ export const GEAR_PRICE_GROUPS: { title: string; rows: { key: GearPriceKey; labe
     ...(p.value === 'goggles' ? [{ key: 'goggles-otg' as GearPriceKey, label: 'Goggles over glasses', icon: '👓' }] : []),
   ]) },
 ];
+/** What an item a store prices at 0 comes with. */
+export const comesWith = (key: GearPriceKey) =>
+  key === 'snowboard-boots' ? 'the snowboard' : key === 'boots' || key === 'helmet' ? 'the skis' : key === 'pants' ? 'the jacket' : key === 'jacket' ? 'the pants' : 'other gear';
+
 export const GEAR_PRICE_ROWS = GEAR_PRICE_GROUPS.flatMap((g) => g.rows);
 export const gearLabel = (key: GearPriceKey | 'lessons') => (key === 'lessons' ? 'lessons' : GEAR_PRICE_ROWS.find((r) => r.key === key)?.label ?? key);
