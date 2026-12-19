@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newFriend } from '../store/useStore';
 import type { PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
 import { bestWindows, freeForRange } from './availability';
-import { buildCombos, comboTransferCost, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonMax, lessonShare, quoteFor, shopQuote, transferPairs, transferPerPerson } from './combinations';
+import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonMax, lessonShare, quoteFor, shopQuote, transferPairs, transferPerPerson } from './combinations';
 import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
 import { filterLessons, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
@@ -193,6 +193,24 @@ describe('cost math', () => {
     expect(quoteFor(withSchool, needy)?.shop.id).toBe('s1');
     expect(quoteFor({ ...withSchool, shopChoice: { n: 'school' } }, needy)?.shop.id).toBe('s1'); // "everyone at one store" picked it before
     expect(quoteFor({ ...trip, shops: [school] }, needy)).toBeNull();
+  });
+
+  it('leaves stores out of the comparison and flags the cheaper ones', () => {
+    const gear = { 'equipment:intermediate': 100, boots: 20 };
+    const a = shop('a', 'whole-stay', gear);
+    const cheap = { ...shop('cheap', 'whole-stay', { ...gear, boots: 5 }), notCompared: true };
+    const partial = { ...shop('partial', 'whole-stay', { 'equipment:intermediate': 10 }), notCompared: true }; // cheaper, but has no boots
+    const dear = { ...shop('dear', 'whole-stay', { ...gear, boots: 90 }), notCompared: true };
+    const full = friend('f', [], { gear: { equipment: 'intermediate', pieces: ['boots'] } });
+    const skis = friend('k', [], { gear: { equipment: 'intermediate', pieces: [] } });
+    const shops = [a, cheap, partial, dear];
+    expect(comparedStores(shops).map((s) => s.id)).toEqual(['a']);
+    expect(quoteFor({ ...trip, shops }, full)?.shop.id).toBe('a');
+    expect(quoteFor({ ...trip, shops, shopChoice: { f: 'cheap' } }, full)?.shop.id).toBe('a');
+    expect(cheaperLeftOut(shops, [full, skis], 6).map((x) => [x.shop.id, x.riderIds, x.saving])).toEqual([['partial', ['k'], 90], ['cheap', ['f'], 15]]);
+    expect(cheaperLeftOut([a, dear], [full, skis], 6)).toEqual([]);
+    // with every store taken out (two people each removing one), all of them count again
+    expect(quoteFor({ ...trip, shops: [cheap, dear] }, full)?.shop.id).toBe('cheap');
   });
 
   it('pairs transfers by route: both ways, a different airport home, or one each way', () => {

@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
 import { BedDouble, Bus, LayoutList, MapPin, PlaneLanding, PlaneTakeoff, Receipt, Shirt, Ticket } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { gasPerVehicle, hotelPerPerson, lessonRiders, passPrice, rentsGear, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
+import { comparedStores, gasPerVehicle, hotelPerPerson, lessonRiders, passPrice, rentsGear, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
@@ -113,7 +113,7 @@ function Overview({ data, sections }: { data: SectionData; sections: ExportSecti
   }
   if (sections.includes('shops')) {
     const q = shopTotals(data)[0];
-    if (q) add('shop', 'Rental', `${q.s.name} · for everyone renting`, data.trip.shops.filter(rentsGear).length, m(q.total));
+    if (q) add('shop', 'Rental', `${q.s.name} · for everyone renting`, comparedStores(data.trip.shops).length, m(q.total));
   }
   if (sections.includes('expenses') && data.trip.expenses.length) {
     add('expenses', 'Expenses', 'all, for the trip', data.trip.expenses.length, moneyRange(expenseTotal(data), data.currency));
@@ -285,7 +285,7 @@ function PassesSection({ data }: { data: SectionData }) {
 function shopTotals(d: SectionData) {
   const days = skiDaysOf(d.trip.dates);
   const renting = d.friends.filter((f) => f.gear.equipment || f.gear.pieces.length);
-  return byPrice(d.trip.shops.filter(rentsGear).map((s) => {
+  return byPrice(comparedStores(d.trip.shops).map((s) => {
     const q = renting.map((f) => shopQuote(s, f, days));
     return { s, total: q.reduce((sum, x) => sum + x.rental, 0), missing: [...new Set(q.flatMap((x) => x.missing))] };
   }), (x) => x.total).sort((a, b) => Number(a.missing.length > 0) - Number(b.missing.length > 0)); // stores with everything first

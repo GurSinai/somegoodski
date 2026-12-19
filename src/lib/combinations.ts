@@ -174,16 +174,48 @@ export function shopQuote(shop: RentalShop, f: WinterFriend, skiDays: number): S
 /** Whether a store lists any rental prices. Ski schools that only teach don't. */
 export const rentsGear = (shop: RentalShop) => Object.values(shop.prices).some((p) => p !== undefined && p !== null);
 
+/** The stores in the rental comparison: all that rent gear, minus those taken out (never all of them). */
+export function comparedStores(shops: RentalShop[]): RentalShop[] {
+  const renting = shops.filter(rentsGear);
+  const compared = renting.filter((s) => !s.notCompared);
+  return compared.length ? compared : renting;
+}
+
+const betterQuote = (a: ShopQuote, b: ShopQuote) => a.missing.length - b.missing.length || a.rental - b.rental;
+
+/**
+ * Stores left out of the comparison that would rent a rider the same items (or more) for less than
+ * the best store in it, biggest saving first.
+ */
+export function cheaperLeftOut(shops: RentalShop[], riders: WinterFriend[], skiDays: number): { shop: RentalShop; riderIds: string[]; saving: number }[] {
+  const compared = comparedStores(shops);
+  const best = new Map(riders.map((f) => [f.id, compared.map((s) => shopQuote(s, f, skiDays)).sort(betterQuote)[0]]));
+  return shops
+    .filter((s) => rentsGear(s) && !compared.includes(s))
+    .map((shop) => {
+      const wins = riders.flatMap((f) => {
+        const b = best.get(f.id)!;
+        const q = shopQuote(shop, f, skiDays);
+        // under half a unit would show as "0 less"
+        return q.missing.length <= b.missing.length && b.rental - q.rental >= 0.5 ? [{ id: f.id, saving: b.rental - q.rental }] : [];
+      });
+      return { shop, riderIds: wins.map((w) => w.id), saving: wins.reduce((s, w) => s + w.saving, 0) };
+    })
+    .filter((x) => x.riderIds.length)
+    .sort((a, b) => b.saving - a.saving);
+}
+
 /**
  * The friend's chosen store for rental; by default the cheapest one that has everything they
- * need, or else the one missing the fewest items. Null when no store lists rental prices.
+ * need, or else the one missing the fewest items. Only stores in the comparison count.
+ * Null when no store lists rental prices.
  */
 export function quoteFor(trip: PricedTrip, f: WinterFriend): ShopQuote | null {
   const days = skiDaysOf(trip.dates);
-  const quotes = trip.shops.filter(rentsGear).map((s) => shopQuote(s, f, days));
+  const quotes = comparedStores(trip.shops).map((s) => shopQuote(s, f, days));
   const chosen = quotes.find((q) => q.shop.id === trip.shopChoice[f.id]);
   if (chosen) return chosen;
-  return quotes.sort((a, b) => a.missing.length - b.missing.length || a.rental - b.rental)[0] ?? null;
+  return quotes.sort(betterQuote)[0] ?? null;
 }
 
 /** Riders who attend a lesson (assigned and going on the vacation). */

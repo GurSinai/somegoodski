@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
-import { ArrowDownNarrowWide, ArrowDownWideNarrow, Check, ExternalLink, GraduationCap, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { ArrowDownNarrowWide, ArrowDownWideNarrow, Check, ExternalLink, GraduationCap, Pencil, PiggyBank, Plus, RotateCcw, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { expenseShare, gasPerVehicle, gearKeys, lessonMax, lessonRiders, hotelPerPerson, passFor, passPrice, quoteFor, rentsGear, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
+import { cheaperLeftOut, comparedStores, expenseShare, gasPerVehicle, gearKeys, lessonMax, lessonRiders, hotelPerPerson, passFor, passPrice, quoteFor, rentsGear, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { daysBetween, flightWhen, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { askLabels, gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { filterLessons, LENGTHS, NO_FILTER, shownPrice, sortLessons, type LessonFilter, type LessonSort } from '../lib/lessons';
@@ -306,7 +306,19 @@ export function RentalTab({ trip, friends, edit }: TabProps) {
   const m = (n: number) => money(n, currency);
   const days = skiDaysOf(trip.dates);
   const renters = friends.filter((f) => gearKeys(f).length > 0);
-  const stores = trip.shops.filter(rentsGear); // ski schools without rental prices stay out of the comparison
+  const stores = comparedStores(trip.shops); // ski schools without rental prices stay out
+  const leftOut = trip.shops.filter((s) => rentsGear(s) && !stores.includes(s));
+  const cheaper = cheaperLeftOut(trip.shops, renters, days);
+  const saveOption = useStore((s) => s.saveOption);
+  // saved on the store as entered (the tab shows converted copies)
+  const compare = (shopId: string, on: boolean) => {
+    const shop = useStore.getState().trips.find((t) => t.id === trip.id)?.shops.find((s) => s.id === shopId);
+    if (shop) saveOption(trip.id, 'shops', { ...shop, notCompared: on ? undefined : true });
+  };
+  const names = (ids: string[]) => {
+    const all = ids.map((id) => renters.find((f) => f.id === id)?.name ?? '?');
+    return all.length === renters.length && all.length > 1 ? 'everyone' : all.length > 3 ? `${all.slice(0, 2).join(', ')} and ${all.length - 2} others` : all.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  };
   const setAll = (shopId: string | null) => renters.forEach((f) => setShopChoice(trip.id, f.id, shopId));
 
   const unsure = friends.filter((f) => f.ask?.some((t) => t === 'equipment' || t === 'pieces' || t === 'lessons'));
@@ -324,6 +336,7 @@ export function RentalTab({ trip, friends, edit }: TabProps) {
             title={s.name}
             tags={<>
               {rentsGear(s) && <Badge>{Object.keys(s.prices).length} rental items</Badge>}
+              {leftOut.includes(s) && <Badge>Not compared</Badge>}
               {s.lessons.length > 0 && <Badge color="amber"><GraduationCap size={11} /> {s.lessons.length} lesson{s.lessons.length > 1 ? 's' : ''}</Badge>}
             </>}
             price={rentsGear(s) ? (s.basis === 'per-day' ? 'Per day' : 'Whole rental') : s.lessons.length ? 'Lessons only' : 'No prices yet'}
@@ -344,12 +357,45 @@ export function RentalTab({ trip, friends, edit }: TabProps) {
             </div>
             <button onClick={() => setAll(null)} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900"><RotateCcw size={12} /> Reset to cheapest</button>
           </div>
+          {cheaper.length > 0 && (
+            <div role="status" className="mx-6 mb-4 space-y-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+              {cheaper.map(({ shop, riderIds, saving }) => (
+                <div key={shop.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <PiggyBank size={16} className="shrink-0 text-emerald-600" />
+                  <span className="min-w-0 flex-1"><b>{shop.name}</b> isn’t in the comparison, but it’s cheaper for {names(riderIds)}: <b>{m(saving)} less</b>{riderIds.length > 1 ? ' in total' : ''}.</span>
+                  <button type="button" onClick={() => compare(shop.id, true)} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800 shadow-sm hover:bg-emerald-100">Put it back</button>
+                </div>
+              ))}
+            </div>
+          )}
+          {leftOut.length > 0 && (
+            <div className="mx-6 mb-4 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+              Not compared:
+              {leftOut.map((s) => (
+                <button key={s.id} type="button" onClick={() => compare(s.id, true)} title={`Put ${s.name} back in the comparison`}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-600 hover:border-sky-300 hover:text-sky-700">
+                  <Plus size={12} /> {s.name}
+                </button>
+              ))}
+              {leftOut.length > 1 && <button type="button" onClick={() => leftOut.forEach((s) => compare(s.id, true))} className="px-1 font-semibold text-sky-600">Put all back</button>}
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-sm">
               <thead className="bg-slate-50/80 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="px-6 py-2.5">Rider needs</th>
-                  {stores.map((s) => <th key={s.id} className="px-3 py-2.5 text-right">{s.name}</th>)}
+                  {stores.map((s) => (
+                    <th key={s.id} className="px-3 py-2.5 text-right align-top">
+                      <div className="flex items-start justify-end gap-1">
+                        <span>{s.name}</span>
+                        {stores.length > 1 && (
+                          <button type="button" onClick={() => compare(s.id, false)} title="Remove from the comparison" aria-label={`Remove ${s.name} from the comparison`}
+                            className="-mr-1 -mt-1 shrink-0 rounded-full p-1.5 text-slate-300 hover:bg-white hover:text-rose-500"><X size={13} /></button>
+                        )}
+                      </div>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

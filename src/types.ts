@@ -295,6 +295,7 @@ export interface RentalShop {
   currency: Currency;
   prices: Partial<Record<GearPriceKey, number>>; // missing = not offered
   boardPrices?: boolean; // snowboards are priced apart (older stores had one price for skis or snowboard)
+  notCompared?: boolean; // taken out of the rental comparison, so nobody is sent there by default
   lessons: LessonOffer[];
   link: string;
   notes: string;
