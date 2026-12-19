@@ -24,6 +24,21 @@ service cloud.firestore {
       // saves must build on the latest version (blocks stale overwrites)
       allow update: if owner() && validAccount(request.resource.data)
         && request.resource.data.version == resource.data.version + 1;
+
+      // a Showcase's music track, in pieces of up to 700 KB (at most 24 per file)
+      match /files/{piece} {
+        function validPiece(d) {
+          return piece.matches('^[a-z0-9]{1,24}_[0-9]{1,2}$')
+            && d.keys().hasOnly(['data', 'n', 'count', 'type', 'updatedAt'])
+            && d.data is bytes && d.data.size() <= 700000
+            && d.n is int && d.n >= 0 && d.n < d.count
+            && d.count is int && d.count >= 1 && d.count <= 24
+            && d.type is string && d.type.size() <= 100
+            && d.updatedAt == request.time;
+        }
+        allow get, delete: if owner();
+        allow create, update: if owner() && validPiece(request.resource.data);
+      }
     }
 
     match /vacations/{vid} {

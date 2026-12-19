@@ -297,3 +297,54 @@ export async function removeMember(vacationId: string, memberUid: string): Promi
   const s = await loadFirebase();
   await s.fs.updateDoc(s.fs.doc(s.db, 'vacations', vacationId), { members: s.fs.arrayRemove(memberUid) });
 }
+
+// ---------------------------------------------------------------- files (a Showcase's music track)
+
+/*
+ * Files are kept in the database itself, in pieces under your account (Firebase's file storage needs
+ * a paid plan). The limits match firestore.rules: pieces of up to 700 KB, at most 24 of them.
+ */
+const PIECE = 700_000;
+export const MAX_CLOUD_FILE = PIECE * 24;
+const pieceId = (fileId: string, n: number) => `${fileId}_${n}`;
+
+/** Uploads a file in pieces; returns how many pieces it took. */
+export async function uploadCloudFile(fileId: string, blob: Blob, onProgress?: (done: number) => void): Promise<number> {
+  if (blob.size > MAX_CLOUD_FILE) throw new Error(`Files over ${Math.round(MAX_CLOUD_FILE / 1e6)} MB can’t be saved to your account.`);
+  const s = await loadFirebase();
+  const uid = uidOrThrow(s);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const count = Math.max(1, Math.ceil(bytes.length / PIECE));
+  for (let n = 0; n < count; n++) {
+    await s.fs.setDoc(s.fs.doc(s.db, 'users', uid, 'files', pieceId(fileId, n)), {
+      data: s.fs.Bytes.fromUint8Array(bytes.subarray(n * PIECE, (n + 1) * PIECE)),
+      n,
+      count,
+      type: blob.type.slice(0, 100),
+      updatedAt: s.fs.serverTimestamp(),
+    }).catch((e) => {
+      throw isDenied(e) ? new Error('Your account refused the file. The site’s owner needs to publish the latest Firestore rules.') : e;
+    });
+    onProgress?.((n + 1) / count);
+  }
+  return count;
+}
+
+/** Downloads a file saved with uploadCloudFile (null if it's gone or you're signed out). */
+export async function downloadCloudFile(fileId: string, count: number): Promise<Blob | null> {
+  const s = await loadFirebase();
+  await s.auth.authStateReady();
+  const uid = s.auth.currentUser?.uid;
+  if (!uid) return null;
+  const snaps = await Promise.all(Array.from({ length: count }, (_, n) => s.fs.getDoc(s.fs.doc(s.db, 'users', uid, 'files', pieceId(fileId, n)))));
+  if (snaps.some((d) => !d.exists())) return null;
+  const parts = snaps.map((d) => (d.data()!.data as import('firebase/firestore').Bytes).toUint8Array());
+  return new Blob(parts, { type: (snaps[0].data()!.type as string) || 'audio/mpeg' });
+}
+
+export async function deleteCloudFile(fileId: string, count: number): Promise<void> {
+  const s = await loadFirebase();
+  const uid = s.auth.currentUser?.uid;
+  if (!uid) return;
+  await Promise.all(Array.from({ length: count }, (_, n) => s.fs.deleteDoc(s.fs.doc(s.db, 'users', uid, 'files', pieceId(fileId, n))).catch(() => {})));
+}

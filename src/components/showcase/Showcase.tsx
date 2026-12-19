@@ -7,7 +7,8 @@ import { flightWhen, formatRange, nightsOf, skiDaysOf } from '../../lib/dates';
 import { HOME_MEDIA } from '../../lib/homeMedia';
 import { liftLabel, stayLabel, transferLabel, transferRoute } from '../../lib/labels';
 import { EpicScore, primeAudio } from '../../lib/epicMusic';
-import { getFile, useImageSrc, useLocalFile } from '../../lib/localFiles';
+import { useImageSrc, useLocalFile } from '../../lib/localFiles';
+import { useTrack } from '../../lib/tracks';
 import { trailMapUrl } from '../../lib/trailMaps';
 import { cx, money, moneyRange } from '../../lib/util';
 import type { FlightOption, Range, ShowcaseSettings, TransferOption, Vacation } from '../../types';
@@ -109,17 +110,29 @@ function CountUp({ value, currency, wait }: { value: Range; currency: string; wa
 const resortName = (d: ReportData) => d.resort?.name.split(' – ')[0] ?? 'Our ski trip';
 const avgOf = (costs: FriendCost[], fn: (c: FriendCost) => number) => costs.reduce((s, c) => s + fn(c), 0) / Math.max(1, costs.length);
 
+/** When each piece of the opening appears (seconds from the start); the music hits on the same beats. */
+export const OPENING = { blackFade: 0.6, kicker: 2.4, ski: 4.2, year: 5.3, resort: 6.8, dates: 9, people: 10.3 };
+const at = (seconds: number) => ({ animationDelay: `${seconds}s` });
+
 function Intro({ d }: { d: ReportData }) {
   const going = d.costs.map((c) => d.friends.find((f) => f.id === c.friendId)!).filter(Boolean);
+  const words = resortName(d).split(/\s+/);
   return (
     <div className="flex flex-col items-center text-center">
-      <div className="sc-rise text-sm font-bold uppercase tracking-[0.4em] text-sky-200" style={delay(0)}>❄ {d.vacation.name}</div>
-      <h1 className="sc-rise mt-4 text-6xl font-black tracking-tight text-white drop-shadow-2xl md:text-8xl" style={delay(1)}>Ski {d.year}</h1>
-      <div className="sc-rise mt-2 bg-gradient-to-r from-sky-200 via-white to-indigo-200 bg-clip-text text-4xl font-extrabold text-transparent md:text-6xl" style={delay(2)}>{resortName(d)}</div>
-      <div className="sc-rise mt-6 text-lg text-white/80 md:text-2xl" style={delay(3)}>{formatRange(d.dates)} · {nightsOf(d.dates)} nights · {skiDaysOf(d.dates)} ski days</div>
+      <div className="sc-reveal text-sm font-bold uppercase tracking-[0.4em] text-sky-200" style={at(OPENING.kicker)}>❄ {d.vacation.name}</div>
+      <h1 className="mt-4 flex gap-[0.25em] text-6xl font-black tracking-tight text-white drop-shadow-2xl md:text-8xl">
+        <span className="sc-slam" style={at(OPENING.ski)}>Ski</span>
+        <span className="sc-slam" style={at(OPENING.year)}>{d.year}</span>
+      </h1>
+      <div className="mt-2 flex flex-wrap justify-center gap-x-[0.3em] text-4xl font-extrabold md:text-6xl">
+        {words.map((w, k) => (
+          <span key={k} className="sc-reveal bg-gradient-to-r from-sky-200 via-white to-indigo-200 bg-clip-text text-transparent" style={at(OPENING.resort + k * 0.45)}>{w}</span>
+        ))}
+      </div>
+      <div className="sc-reveal mt-6 text-lg text-white/80 md:text-2xl" style={at(OPENING.dates)}>{formatRange(d.dates)} · {nightsOf(d.dates)} nights · {skiDaysOf(d.dates)} ski days</div>
       <div className="mt-10 flex flex-wrap justify-center gap-4">
         {going.map((f, i) => (
-          <div key={f.id} className="sc-pop flex flex-col items-center gap-2" style={delay(i, 0.9, 0.1)}>
+          <div key={f.id} className="sc-pop flex flex-col items-center gap-2" style={at(OPENING.people + i * 0.35)}>
             <Avatar name={f.name} color={f.color} size={64} ring />
             <span className="text-sm font-semibold text-white">{f.name}</span>
           </div>
@@ -338,47 +351,25 @@ function Extras({ d }: { d: ReportData }) {
 }
 
 function Totals({ d }: { d: ReportData }) {
-  const m = (n: number) => (n ? money(n, d.currency) : '–');
-  const cols: [string, (c: FriendCost) => ReactNode][] = [
-    ['✈ Flights', (c) => m(c.flights + c.luggage)],
-    ['🚐 Transfer', (c) => m(c.transfer)],
-    ['🏨 Hotel', (c) => m(c.hotel)],
-    ['🎫 Pass', (c) => m(c.skiPass)],
-    ['🎿 Gear & lessons', (c) => m(c.rental + c.lessons)],
-    ['🧾 Extras', (c) => (c.expenses.max ? moneyRange(c.expenses, d.currency) : '–')],
-  ];
-  const group = d.combo.groupTotal;
+  const rows = [...d.costs].sort((x, y) => y.total.max - x.total.max);
+  const groupAt = 900 + rows.length * 350 + 600;
   return (
-    <div className="w-full max-w-6xl">
-      <Title kicker="The bottom line">Who pays what</Title>
-      <div className={cx('sc-rise overflow-x-auto', glass)} style={delay(1)}>
-        <table className="w-full min-w-[720px] text-white">
-          <thead>
-            <tr className="border-b border-white/15 text-left text-xs font-bold uppercase tracking-wider text-sky-200">
-              <th className="px-6 py-4">Rider</th>
-              {cols.map(([l]) => <th key={l} className="px-3 py-4 text-right">{l}</th>)}
-              <th className="px-6 py-4 text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/10 text-base md:text-lg">
-            {d.costs.map((c, i) => {
-              const f = d.friends.find((x) => x.id === c.friendId)!;
-              return (
-                <tr key={c.friendId} className="sc-rise" style={delay(i, 0.5, 0.1)}>
-                  <td className="px-6 py-3"><span className="flex items-center gap-3 font-bold"><Avatar name={f.name} color={f.color} size={34} /> {f.name}</span></td>
-                  {cols.map(([l, fn]) => <td key={l} className="whitespace-nowrap px-3 py-3 text-right text-white/80">{fn(c)}</td>)}
-                  <td className="whitespace-nowrap px-6 py-3 text-right text-2xl font-black"><CountUp value={c.total} currency={d.currency} wait={800 + i * 150} /></td>
-                </tr>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr className="border-t border-white/20 bg-white/10">
-              <td className="px-6 py-4 text-lg font-bold" colSpan={cols.length + 1}>Grand total for the group</td>
-              <td className="whitespace-nowrap px-6 py-4 text-right text-3xl font-black text-sky-200"><CountUp value={group} currency={d.currency} wait={1400} /></td>
-            </tr>
-          </tfoot>
-        </table>
+    <div className="w-full max-w-3xl">
+      <Title kicker="The bottom line">What it costs each of us</Title>
+      <div className={cx('sc-rise divide-y divide-white/10 px-2', glass)} style={delay(1)}>
+        {rows.map((c, i) => {
+          const f = d.friends.find((x) => x.id === c.friendId)!;
+          return (
+            <div key={c.friendId} className="sc-rise flex items-center justify-between gap-4 px-5 py-4 md:px-8" style={{ animationDelay: `${0.5 + i * 0.35}s` }}>
+              <span className="flex items-center gap-4 text-xl font-bold md:text-2xl"><Avatar name={f.name} color={f.color} size={44} /> {f.name}</span>
+              <span className="whitespace-nowrap text-3xl font-black md:text-4xl"><CountUp value={c.total} currency={d.currency} wait={900 + i * 350} /></span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="sc-pop mt-8 text-center" style={{ animationDelay: `${groupAt / 1000}s` }}>
+        <div className="text-xs font-bold uppercase tracking-[0.35em] text-sky-200">All of us together</div>
+        <div className="mt-2 text-5xl font-black text-white drop-shadow-lg md:text-7xl"><CountUp value={d.combo.groupTotal} currency={d.currency} wait={groupAt} /></div>
       </div>
     </div>
   );
@@ -436,9 +427,14 @@ type Cue = 'intro' | 'resort' | 'travel' | 'hotel' | 'extras' | 'totals' | 'fina
 
 /** What the score does as each slide arrives. */
 function cue(score: EpicScore, key: Cue) {
+  score.cancelPending();
+  if (key === 'intro') {
+    // in time with the title: "Ski" and the year slam in, then the resort's name
+    return score.opening({ hit: OPENING.ski + 0.45, booms: [OPENING.year + 0.45, OPENING.resort + 0.4], groove: OPENING.dates });
+  }
   if (key === 'finale') return score.finale();
   if (key === 'totals') { score.setIntensity(3); return score.drumroll(2.9); }
-  score.setIntensity(key === 'hotel' ? 1 : key === 'intro' ? 1 : 2);
+  score.setIntensity(key === 'hotel' ? 1 : 2);
   score.hit();
 }
 
@@ -447,7 +443,7 @@ export default function Showcase({ vacation, data: d, onClose }: { vacation: Vac
   const music = s.music ?? 'epic';
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [idle, setIdle] = useState(false);
+  const [idle, setIdle] = useState(true); // nothing but the X over the dark opening
   const hasHotel = Boolean(d.combo.hotel || d.costs.some((c) => c.stay));
   const hasExtras = d.costs.some((c) => c.pass || c.rental || c.lessons || c.expenses.max);
 
@@ -466,23 +462,21 @@ export default function Showcase({ vacation, data: d, onClose }: { vacation: Vac
 
   // how long each slide stays: the totals get time to count up, the hotel time for its photos
   const base = s.slideSeconds ?? 12;
-  const seconds = slide.key === 'totals' ? base + 6
+  const seconds = slide.key === 'intro' ? Math.max(base, OPENING.people + d.costs.length * 0.35 + 4)
+    : slide.key === 'totals' ? base + 6
     : slide.key === 'hotel' ? Math.max(base, Math.min(24, (s.hotelPhotos?.length ?? 0) * 4.5))
     : base;
 
   /* ── sound ── */
   const scoreRef = useRef<EpicScore | null>(null);
-  const [epic, setEpic] = useState(music === 'epic' || (music === 'file' && !s.musicName));
-  const track = useLocalFile(music === 'file' && !epic ? musicKey(vacation.id) : null);
+  // an uploaded track, from this device or the account; without one the score plays
+  const track = useTrack(music === 'file' ? s.musicFile : undefined, music === 'file' && !s.musicFile && s.musicName ? musicKey(vacation.id) : undefined);
+  const epic = music === 'epic' || (music === 'file' && (track.status === 'none' || track.status === 'missing'));
   const audioRef = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    // an uploaded track that isn't on this device: play the score instead
-    if (music === 'file' && s.musicName) getFile(musicKey(vacation.id)).then((b) => !b && setEpic(true)).catch(() => setEpic(true));
-  }, [music, s.musicName, vacation.id]);
   useEffect(() => {
     if (!epic) return;
     const score = new EpicScore(primeAudio());
-    score.start();
+    score.start(0.6, i === 0 ? 5 : 1.2); // out of the dark, slowly
     scoreRef.current = score;
     cue(score, slide.key);
     return () => { score.stop(1.2); scoreRef.current = null; };
@@ -495,12 +489,12 @@ export default function Showcase({ vacation, data: d, onClose }: { vacation: Vac
   }, [slide.key]);
   useEffect(() => {
     const a = audioRef.current;
-    if (!a || !track) return;
+    if (!a || !track.url) return;
     a.volume = 0;
     a.play().catch(() => {});
-    const fade = window.setInterval(() => { a.volume = Math.min(0.9, a.volume + 0.05); if (a.volume >= 0.9) window.clearInterval(fade); }, 80);
+    const fade = window.setInterval(() => { a.volume = Math.min(0.9, a.volume + 0.015); if (a.volume >= 0.9) window.clearInterval(fade); }, 80);
     return () => window.clearInterval(fade);
-  }, [track]);
+  }, [track.url]);
 
   /* ── the show moves on by itself ── */
   useEffect(() => {
@@ -543,8 +537,10 @@ export default function Showcase({ vacation, data: d, onClose }: { vacation: Vac
   return createPortal(
     <div className={cx('fixed inset-0 z-[300] overflow-hidden bg-slate-950 text-white', idle && 'cursor-none')}>
       <Background vacation={vacation} sound={music === 'video'} />
-      {track && <audio ref={audioRef} src={track} loop />}
+      {track.url && <audio ref={audioRef} src={track.url} loop />}
       <Snowfall count={70} className="pointer-events-none absolute inset-0 h-full w-full opacity-70" />
+      {/* the show opens in the dark and slowly fades into the video */}
+      <div className="sc-black pointer-events-none absolute inset-0 bg-black" style={{ animationDelay: `${OPENING.blackFade}s` }} />
       {slide.key === 'finale' && <Confetti />}
 
       <div key={slide.key} className="absolute inset-0 flex items-center justify-center overflow-y-auto px-5 pb-24 pt-16 md:px-12">

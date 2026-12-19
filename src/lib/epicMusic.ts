@@ -75,11 +75,11 @@ export class EpicScore {
     for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
   }
 
-  start(volume = 0.6) {
+  start(volume = 0.6, fadeIn = 1.2) {
     const t = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(t);
     this.master.gain.setValueAtTime(0.0001, t);
-    this.master.gain.exponentialRampToValueAtTime(volume, t + 1.2);
+    this.master.gain.exponentialRampToValueAtTime(volume, t + fadeIn);
     this.nextTime = t + 0.1;
     this.timer = window.setInterval(() => this.pump(), 30);
   }
@@ -96,6 +96,19 @@ export class EpicScore {
   }
 
   setIntensity(level: Intensity) { this.intensity = level; }
+
+  private later: number[] = [];
+  private after(seconds: number, fn: () => void) { this.later.push(window.setTimeout(() => !this.stopped && fn(), seconds * 1000)); }
+  /** Drops cues still waiting (the slide changed before they played). */
+  cancelPending() { this.later.forEach((t) => window.clearTimeout(t)); this.later = []; }
+
+  /** The opening: a dark drone, then a hit for each piece of the title as it appears. */
+  opening(beats: { hit: number; booms: number[]; groove: number }) {
+    this.setIntensity(0);
+    this.after(beats.hit, () => this.hit());
+    beats.booms.forEach((b) => this.after(b, () => { this.boom(this.ctx.currentTime, 0.9); this.cymbal(this.ctx.currentTime, 0.2); }));
+    this.after(beats.groove, () => this.setIntensity(1));
+  }
 
   /* ── cues ── */
 

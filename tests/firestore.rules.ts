@@ -3,7 +3,7 @@
  *   npm run test:rules
  */
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { arrayRemove, arrayUnion, deleteDoc, doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, Bytes, deleteDoc, doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
@@ -108,6 +108,26 @@ describe('account data', () => {
     await assertFails(setDoc(doc(dana(), 'users/dana'), account(3)));
     await assertFails(setDoc(doc(dana(), 'users/dana'), account(2, { stash: 'x' })));
     await assertFails(setDoc(doc(dana(), 'users/dana'), account(2, { json: 'x'.repeat(500_001) })));
+  });
+});
+
+describe('account files', () => {
+  const piece = (extra: Record<string, unknown> = {}) => ({ data: Bytes.fromUint8Array(new Uint8Array(1000)), n: 0, count: 2, type: 'audio/mpeg', updatedAt: serverTimestamp(), ...extra });
+  it('only its owner can save, read and delete pieces', async () => {
+    await assertSucceeds(setDoc(doc(gur(), 'users/gur/files/abc123_0'), piece()));
+    await assertSucceeds(getDoc(doc(gur(), 'users/gur/files/abc123_0')));
+    await assertFails(getDoc(doc(dana(), 'users/gur/files/abc123_0')));
+    await assertFails(setDoc(doc(dana(), 'users/gur/files/abc123_1'), piece({ n: 1 })));
+    await assertFails(deleteDoc(doc(dana(), 'users/gur/files/abc123_0')));
+    await assertSucceeds(deleteDoc(doc(gur(), 'users/gur/files/abc123_0')));
+  });
+  it('rejects big pieces, too many pieces, odd names and extra fields', async () => {
+    await assertFails(setDoc(doc(gur(), 'users/gur/files/abc_0'), piece({ data: Bytes.fromUint8Array(new Uint8Array(700_001)) })));
+    await assertFails(setDoc(doc(gur(), 'users/gur/files/abc_0'), piece({ count: 25 })));
+    await assertFails(setDoc(doc(gur(), 'users/gur/files/abc_2'), piece({ n: 2 })));
+    await assertFails(setDoc(doc(gur(), 'users/gur/files/ABC'), piece()));
+    await assertFails(setDoc(doc(gur(), 'users/gur/files/abc_0'), piece({ stash: 'x' })));
+    await assertFails(setDoc(doc(gur(), 'users/gur/files/abc_0'), piece({ data: 'text' })));
   });
 });
 

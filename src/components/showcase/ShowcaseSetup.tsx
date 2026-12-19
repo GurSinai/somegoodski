@@ -1,12 +1,14 @@
-import { Clapperboard, Film, ImagePlus, Link2, Music, Play, Square, Trash2, Upload, Youtube } from 'lucide-react';
+import { Clapperboard, Cloud, Film, ImagePlus, Link2, Music, Play, Square, Trash2, Upload, Youtube } from 'lucide-react';
+import { useCollab } from '../../collab/useCollab';
+import { forgetTrack, keepTrack, MAX_TRACK, syncTrack, useTrack } from '../../lib/tracks';
 import { useEffect, useRef, useState } from 'react';
 import { EpicScore, primeAudio } from '../../lib/epicMusic';
 import { airlineCode, airlineLogo } from '../../lib/airlines';
-import { deleteFile, localKey, putFile } from '../../lib/localFiles';
+import { deleteFile, getFile, localKey, putFile } from '../../lib/localFiles';
 import { trailMapUrl } from '../../lib/trailMaps';
 import { cx, uid } from '../../lib/util';
 import { useStore } from '../../store/useStore';
-import type { ShowcaseSettings, Vacation } from '../../types';
+import type { MusicFile, ShowcaseSettings, Vacation } from '../../types';
 import type { ReportData } from '../Reports';
 import { Button, Drawer, Segmented } from '../ui';
 import { Img, MapWithPin, musicKey, showcaseOf, videoKey, youtubeId } from './Showcase';
@@ -50,6 +52,67 @@ function UploadButton({ label, accept, multiple, onFiles }: { label: string; acc
     </>
   );
 }
+
+/** The uploaded track: kept on this device and, when signed in, in the account for the other devices. */
+function TrackPicker({ vacation, s, set }: { vacation: Vacation; s: ShowcaseSettings; set: (patch: Partial<ShowcaseSettings>) => void }) {
+  const signed = useCollab((c) => Boolean(c.user));
+  const [progress, setProgress] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const legacy = s.musicName && !s.musicFile ? musicKey(vacation.id) : undefined;
+  const track = useTrack(s.musicFile, legacy);
+  const latest = () => showcaseOf(useStore.getState().vacations.find((v) => v.id === vacation.id) ?? vacation);
+
+  const upload = async (t: MusicFile) => {
+    if (t.size > MAX_TRACK) return;
+    setError(null);
+    setProgress(0);
+    try {
+      const pieces = await syncTrack(t, setProgress);
+      if (pieces && latest().musicFile?.id === t.id) set({ musicFile: { ...t, pieces } });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setProgress(null);
+    }
+  };
+  const choose = async (f: Blob, name: string) => {
+    const old = latest().musicFile;
+    const t: MusicFile = { id: uid(), name, size: f.size };
+    await keepTrack(t.id, f);
+    set({ musicFile: t, musicName: undefined });
+    void forgetTrack(old);
+    if (legacy) void deleteFile(legacy).catch(() => {});
+    if (signed) await upload(t);
+  };
+
+  // a track picked while signed out (or before tracks synced): put it in the account once signed in
+  useEffect(() => {
+    if (!signed || progress !== null || error || track.status !== 'ready') return;
+    if (legacy) void getLegacy(legacy).then((b) => b && choose(b, s.musicName!));
+    else if (s.musicFile && !s.musicFile.pieces) void upload(s.musicFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signed, legacy, s.musicFile?.id, s.musicFile?.pieces, track.status]);
+
+  const name = s.musicFile?.name ?? s.musicName;
+  const where = progress !== null ? <><Cloud size={12} className="inline" /> Saving to your account… {Math.round(progress * 100)}%</>
+    : track.status === 'loading' ? 'Getting the track from your account…'
+    : track.status === 'missing' ? (s.musicFile?.pieces && !signed ? 'Sign in to get this track on this device.' : 'This track isn’t on this device. Choose it again.')
+    : track.status === 'none' ? 'No track yet: the epic score plays instead.'
+    : s.musicFile?.pieces ? <><Cloud size={12} className="inline text-sky-500" /> In your account: plays on all your devices</>
+    : (s.musicFile?.size ?? 0) > MAX_TRACK ? `Only on this device: over ${Math.round(MAX_TRACK / 1e6)} MB is too big for your account.`
+    : 'Only on this device. Sign in to have it on your other devices too.';
+  return (
+    <div className="mt-3 space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <UploadButton label={name ? 'Replace track' : 'Choose a track'} accept="audio/*" onFiles={([f]) => { if (f) void choose(f, f.name); }} />
+        {name && track.status === 'ready' && <span className="text-sm font-medium text-slate-700">🎵 {name}</span>}
+      </div>
+      <p className="text-xs text-slate-500">{where}</p>
+      {error && <p className="text-xs text-amber-600">{error}</p>}
+    </div>
+  );
+}
+const getLegacy = (key: string) => getFile(key).catch(() => undefined);
 
 /** Everything the Showcase needs before the lights go down: the video, the pin, photos and logos. */
 export default function ShowcaseSetup({ vacation, data: d, onClose, onStart }: { vacation: Vacation; data: ReportData; onClose: () => void; onStart: () => void }) {
@@ -124,16 +187,7 @@ export default function ShowcaseSetup({ vacation, data: d, onClose, onStart }: {
             <Button size="sm" onClick={preview ? stopPreview : playPreview}>{preview ? <><Square size={13} /> Stop</> : <><Play size={13} /> Preview</>}</Button>
           </div>
         )}
-        {music === 'file' && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <UploadButton label={s.musicName ? 'Replace track' : 'Choose a track'} accept="audio/*" onFiles={async ([f]) => {
-              if (!f) return;
-              setBusy(true);
-              try { await putFile(musicKey(vacation.id), f); set({ musicName: f.name }); } finally { setBusy(false); }
-            }} />
-            <span className="text-xs text-slate-500">{busy ? 'Saving…' : s.musicName ? <>🎵 {s.musicName}</> : 'No track yet: the epic score plays instead.'}</span>
-          </div>
-        )}
+        {music === 'file' && <TrackPicker vacation={vacation} s={s} set={set} />}
         {music === 'video' && <p className="mt-2 text-xs text-slate-500">Plays the background video with its sound (our ski videos have none).</p>}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <span className="text-sm font-semibold text-slate-700">Each slide stays</span>
