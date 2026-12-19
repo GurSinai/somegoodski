@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GEAR_PIECES, GEAR_TIERS, SKILLS, SPORTS } from '../lib/labels';
 import { FRIEND_COLORS, cx } from '../lib/util';
 import { newFriend, useStore } from '../store/useStore';
@@ -28,17 +28,20 @@ export default function FriendDrawer({ friend, winter, open, onClose, guestOf }:
   const setVacationBudget = useStore((s) => s.setVacationBudget);
   const removeFromVacation = useStore((s) => s.removeFromVacation);
   const [draft, setDraft] = useState<Friend>(() => friend ?? newFriend(friendCount));
+  const opened = useRef<Friend | null>(null); // the rider as the form opened
   const [budget, setBudget] = useState(0);
   const [budgetCurrency, setBudgetCurrency] = useState<Currency>(displayCurrency);
 
   useEffect(() => {
     if (!open) return;
+    opened.current = friend;
     setDraft(friend ?? newFriend(friendCount, { defaultBudgetCurrency: displayCurrency }));
     const p = guestOf ?? (friend && winter.participants.find((x) => x.friendId === friend.id));
     setBudget(p ? p.budget : friend?.defaultBudget ?? 0);
     setBudgetCurrency(p ? p.budgetCurrency : friend?.defaultBudgetCurrency ?? displayCurrency);
+    // only when another rider opens: a sync replaces the friend object, and must not undo what's being edited
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, friend]);
+  }, [open, friend?.id]);
 
   // choosing an answer clears that topic's "?"
   const answered = (d: Friend, topic: AskTopic) => d.ask?.filter((t) => t !== topic);
@@ -52,12 +55,13 @@ export default function FriendDrawer({ friend, winter, open, onClose, guestOf }:
     if (!draft.name.trim()) return;
     // this winter's budget also becomes the default for future winters
     const profile = { ...draft, defaultBudget: budget, defaultBudgetCurrency: budgetCurrency };
+    // only what was edited here, so changes that synced in meanwhile stay
+    const edits = Object.fromEntries(Object.entries(profile).filter(([k, v]) => v !== opened.current?.[k as keyof Friend])) as Partial<Friend>;
     if (friend && guestOf) {
-      const { id: _id, ...rest } = profile;
-      updateVacationPerson(guestOf.vacationId, friend.id, rest);
+      updateVacationPerson(guestOf.vacationId, friend.id, edits);
       setVacationBudget(guestOf.vacationId, friend.id, budget, budgetCurrency);
     } else if (friend) {
-      updateFriend(friend.id, profile);
+      updateFriend(friend.id, edits);
       updateParticipant(winter.id, friend.id, { budget, budgetCurrency });
     } else {
       addFriend(profile, winter.id);

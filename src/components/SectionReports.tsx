@@ -146,7 +146,7 @@ function Overview({ data, sections: picks, combo }: { data: SectionData; section
   }
   if (sections.includes('shops')) {
     const { keys, rows: stores } = storeSheet(data.trip.shops, sportsOf(data)[0], days);
-    if (stores.length) add('shop', 'Rental', `${stores[0].shop.name} · rents the most (${stores[0].items} of ${keys.length} items)`, stores.length, m(stores[0].total));
+    if (stores.length) add('shop', 'Rental', `${stores[0].shop.name} · rents the most (${stores[0].items} of ${keys.filter((k) => k !== 'goggles-otg').length} items)`, stores.length, m(stores[0].total));
   }
   if (sections.includes('expenses') && data.trip.expenses.length) {
     add('expenses', 'Expenses', 'all, for the trip', data.trip.expenses.length, moneyRange(expenseTotal(data), data.currency));

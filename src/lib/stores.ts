@@ -76,7 +76,9 @@ export function storeSheet(shops: RentalShop[], sport: Sport, skiDays: number): 
   const board = sport === 'snowboard';
   const levels = GEAR_TIERS.map((t) => `${board ? 'snowboard' : 'equipment'}:${t.value}` as GearPriceKey);
   const others: GearPriceKey[] = [board ? 'snowboard-boots' : 'boots', 'helmet', 'goggles', 'gloves', 'jacket', 'pants'];
-  const keys = [...levels, ...others];
+  // over-glasses goggles get their own column once a store prices them apart; a rider rents one pair, so they stay out of the totals
+  const otg = shops.some((s) => s.prices['goggles-otg'] !== undefined && s.prices['goggles-otg'] !== null && s.prices['goggles-otg'] !== s.prices.goggles);
+  const keys = [...levels, ...others.flatMap((k): GearPriceKey[] => (k === 'goggles' && otg ? [k, 'goggles-otg'] : [k]))];
   const rows = shops.filter(rentsGear).map((shop): SheetRow => {
     const price = (k: GearPriceKey) => {
       const p = itemPrice(shop, k);
@@ -84,7 +86,7 @@ export function storeSheet(shops: RentalShop[], sport: Sport, skiDays: number): 
     };
     const prices = keys.map(price);
     const level = price(levels[GEAR_TIERS.findIndex((t) => t.value === sheetLevel)]) ?? levels.map(price).find((p) => p !== null) ?? 0;
-    return { shop, prices, items: prices.filter((p) => p !== null).length, total: others.reduce((s, k) => s + (price(k) ?? 0), level) };
+    return { shop, prices, items: prices.filter((p, i) => p !== null && keys[i] !== 'goggles-otg').length, total: others.reduce((s, k) => s + (price(k) ?? 0), level) };
   }).filter((r) => r.items > 0);
   return { keys, rows: rows.sort((a, b) => b.items - a.items || a.total - b.total || a.shop.name.localeCompare(b.shop.name)) };
 }

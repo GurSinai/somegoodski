@@ -270,6 +270,7 @@ interface PickProps {
 function RiderRental({ trip, f, quote, stores, leftOut, days, m }: Omit<PickProps, 'compare'> & { f: WinterFriend; quote: RentalQuote }) {
   const setShopChoice = useStore((s) => s.setShopChoice);
   const setItemShop = useStore((s) => s.setItemShop);
+  const updateVacationPerson = useStore((s) => s.updateVacationPerson);
   const split = splitsRental(trip, f.id);
   // a store with none of their gear isn't an option
   const quotes = stores.map((s) => shopQuote(s, f, days)).filter((q) => q.missing.length < gearKeys(f).length || quote.shops.includes(q.shop)).sort((a, b) => a.missing.length - b.missing.length || a.rental - b.rental);
@@ -278,6 +279,13 @@ function RiderRental({ trip, f, quote, stores, leftOut, days, m }: Omit<PickProp
     <div className="space-y-3 bg-slate-50/60 px-6 py-4 sm:pl-[4.25rem]">
       <Segmented size="sm" value={split ? 'split' : 'one'} onChange={(v) => (v === 'split') !== split && setShopChoice(trip.id, f.id, v === 'split' ? 'split' : null)}
         options={[{ value: 'one', label: 'One store' }, { value: 'split', label: 'Split between stores' }]} />
+      {f.gear.pieces.includes('goggles') && (
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600">
+          <input type="checkbox" className="h-4 w-4 accent-sky-600" checked={Boolean(f.gear.glasses)}
+            onChange={(e) => updateVacationPerson(trip.vacationId, f.id, { gear: { ...f.gear, glasses: e.target.checked || undefined } })} />
+          👓 Wears glasses: goggles that fit over them
+        </label>
+      )}
       {split ? (
         <div className="space-y-3 sm:space-y-2">
           {gearKeys(f).map((key) => {

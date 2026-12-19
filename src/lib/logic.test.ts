@@ -278,6 +278,15 @@ describe('cost math', () => {
     expect(storeSheet([clothes, cheap], 'snowboard', 6).rows.map((r) => r.shop.id)).toEqual(['clothes', 'cheap']);
   });
 
+  it('lists over-glasses goggles apart when a store prices them, without counting two pairs', () => {
+    const plain = shop('plain', 'whole-stay', { goggles: 16 });
+    const otg = shop('otg', 'whole-stay', { goggles: 17, 'goggles-otg': 21 });
+    expect(storeSheet([plain], 'ski', 6).keys).not.toContain('goggles-otg');
+    const { keys, rows } = storeSheet([plain, otg], 'ski', 6);
+    const at = keys.indexOf('goggles-otg');
+    expect(rows.map((r) => [r.shop.id, r.prices[at], r.items, r.total])).toEqual([['plain', 16, 1, 16], ['otg', 21, 1, 17]]);
+  });
+
   it('finds stores by what they rent', () => {
     const skis = { ...shop('Alpine', 'whole-stay', { 'equipment:basic': 60, 'equipment:advanced': 90, boots: 20 }), boardPrices: true };
     const clothes = { ...shop('Clothes', 'per-day', { jacket: 5, pants: 4 }), notes: 'Next to the lift' };
