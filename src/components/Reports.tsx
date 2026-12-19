@@ -1,7 +1,7 @@
 import { addDays, eachDayOfInterval, endOfWeek, format, isSameDay, startOfWeek } from 'date-fns';
 import { BedDouble, CalendarDays, Map as MapIcon, NotebookPen, ShoppingBag, StickyNote, Users, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { gasPerVehicle, gearKeys, itemPrice, vehiclesNeeded } from '../lib/combinations';
+import { gasPerVehicle, itemPrice, missingFrom, vehiclesNeeded } from '../lib/combinations';
 import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
@@ -217,17 +217,15 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
   const shops = new Map<string, { name: string; basis: string; link: string; notes: string; riders: string[] }>();
   for (const c of costs) {
     if (!c.quote || !c.rental) continue;
-    const s = c.quote.shop;
-    const f = d.friends.find((x) => x.id === c.friendId);
-    if (!f) continue;
-    const shop = shops.get(s.id) ?? { name: s.name, basis: s.basis === 'per-day' ? 'prices per day' : 'prices for the whole stay', link: s.link, notes: s.notes, riders: [] };
-    shop.riders.push(f.id);
-    shops.set(s.id, shop);
-    for (const k of gearKeys(f)) {
-      const p = itemPrice(s, k);
-      if (p === undefined || p === null) continue;
-      const e = rental.get(`${s.id}|${k}`) ?? { label: gearLabel(k), shop: s.name, price: `${m(p)} / ${s.basis === 'per-day' ? 'day' : 'stay'}`, riders: [] };
-      e.riders.push(f.id);
+    if (!d.friends.some((x) => x.id === c.friendId)) continue;
+    for (const s of c.quote.shops) {
+      const shop = shops.get(s.id) ?? { name: s.name, basis: s.basis === 'per-day' ? 'prices per day' : 'prices for the whole stay', link: s.link, notes: s.notes, riders: [] };
+      shop.riders.push(c.friendId);
+      shops.set(s.id, shop);
+    }
+    for (const { shop: s, key: k } of c.quote.items) {
+      const e = rental.get(`${s.id}|${k}`) ?? { label: gearLabel(k), shop: s.name, price: `${m(itemPrice(s, k)!)} / ${s.basis === 'per-day' ? 'day' : 'stay'}`, riders: [] };
+      e.riders.push(c.friendId);
       rental.set(`${s.id}|${k}`, e);
     }
   }
@@ -320,7 +318,7 @@ function ClosingNotes({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; 
     const who = solo ? 'You make' : `${nameOf(d, c.friendId)} makes`;
     const own = !c.outbound && !c.ret ? 'there and back' : !c.outbound ? 'there' : !c.ret ? 'back' : '';
     if (own) lines.push({ key: `own-${c.friendId}`, text: <>🚗 {who} {solo ? 'your' : 'their'} own way {own}</> });
-    if (c.quote?.missing.length) lines.push({ key: `miss-${c.friendId}`, text: <>⚠️ {c.quote.shop.name} doesn’t rent {c.quote.missing.map((k) => gearLabel(k).toLowerCase()).join(', ')}{solo ? '' : ` for ${nameOf(d, c.friendId)}`}</> });
+    if (c.quote?.missing.length) lines.push({ key: `miss-${c.friendId}`, text: <>⚠️ {missingFrom(c.quote)} {c.quote.missing.map((k) => gearLabel(k).toLowerCase()).join(', ')}{solo ? '' : ` for ${nameOf(d, c.friendId)}`}</> });
     for (const l of c.lessonLines) {
       if (l.lesson.priceType !== 'request' && l.lesson.priceType !== 'from') continue;
       const key = `lesson-${l.lesson.id}`;

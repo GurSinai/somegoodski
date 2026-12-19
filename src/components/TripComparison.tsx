@@ -1,7 +1,7 @@
 import { AlertTriangle, ArrowDownUp, ArrowRight, Check, ClipboardList, Columns3, ExternalLink, LayoutGrid, Pin, Rows3, Trophy, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { buildCombos, gearKeys, rentsGear, transfersComplete, withinEveryonesBudget, type Combo } from '../lib/combinations';
+import { buildCombos, gearKeys, missingFrom, rentsGear, transfersComplete, withinEveryonesBudget, type Combo } from '../lib/combinations';
 import { formatRange, nightsOf, flightWhen } from '../lib/dates';
 import { STAY_TYPES, gearLabel, liftLabel, liftRank, stayLabel, transferLabel, transferRoute, comboTransferLabel, comboVia } from '../lib/labels';
 import { cx, money, moneyRange } from '../lib/util';
@@ -434,7 +434,7 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
                       <td className="py-2.5 text-right text-slate-500">{fc.luggage ? m(fc.luggage) : '🎒'}</td>
                       <td className="py-2.5 text-right">{m(fc.transfer + fc.hotel)}</td>
                       <td className="py-2.5 text-right text-slate-500" title={fc.pass?.name}>{fc.skiPass ? m(fc.skiPass) : '—'}</td>
-                      <td className="py-2.5 text-right text-slate-500" title={fc.quote?.shop.name}>{fc.rental + fc.lessons ? m(fc.rental + fc.lessons) : '—'}</td>
+                      <td className="py-2.5 text-right text-slate-500" title={fc.quote?.shops.map((s) => s.name).join(', ')}>{fc.rental + fc.lessons ? m(fc.rental + fc.lessons) : '—'}</td>
                       <td className="py-2.5 text-right text-slate-500" title={fc.expenseLines.map((l) => `${l.expense.name}: ${mr(l.amount)}`).join('\n')}>{fc.expenses.max ? mr(fc.expenses) : '—'}</td>
                       <td className="py-2.5 text-right font-bold">{mr(fc.total)}</td>
                       <td className="py-2.5 pl-4">
@@ -514,7 +514,7 @@ function MissingOrItinerary({ c, trip, friends, m }: { c: Combo; trip: PricedTri
   if (!trip.skiPasses.length) missing.push('🎫 Ski pass prices');
   const renters = friends.filter((f) => gearKeys(f).length);
   if (renters.length && !trip.shops.some(rentsGear)) missing.push(`🎿 Gear rental for ${renters.map((f) => f.name).join(', ')}`);
-  for (const x of c.costs) if (x.quote?.missing.length) missing.push(`🎿 ${name(x.friendId)}: ${x.quote.shop.name} has no ${x.quote.missing.map(gearLabel).join(', ').toLowerCase()}`);
+  for (const x of c.costs) if (x.quote?.missing.length) missing.push(`🎿 ${name(x.friendId)}: ${missingFrom(x.quote)} ${x.quote.missing.map(gearLabel).join(', ').toLowerCase()}`);
   const noLesson = friends.filter((f) => f.lessons.wanted && !c.costs.find((x) => x.friendId === f.id)?.lessonLines.length);
   if (noLesson.length) missing.push(`🎓 Lessons for ${noLesson.map((f) => f.name).join(', ')}`);
   for (const s of new Set(c.costs.flatMap((x) => x.lessonLines.filter((l) => l.lesson.priceType === 'request').map((l) => l.shop.name)))) missing.push(`🎓 The lesson price from ${s} (on request)`);
@@ -533,7 +533,7 @@ function MissingOrItinerary({ c, trip, friends, m }: { c: Combo; trip: PricedTri
 
   const day = (f: FlightOption | null) => (f ? flightWhen(f) : '');
   const stays = [...new Map(c.costs.filter((x) => x.stay).map((x) => [x.stay!.id, x.stay!])).values()];
-  const shops = [...new Map(c.costs.filter((x) => x.quote && x.rental).map((x) => [x.quote!.shop.id, x.quote!.shop.name])).values()];
+  const shops = [...new Map(c.costs.filter((x) => x.rental).flatMap((x) => x.quote!.shops.map((s) => [s.id, s.name] as const))).values()];
   const passes = [...new Set(c.costs.map((x) => x.pass?.name).filter(Boolean))];
   const lessons = [...new Set(c.costs.flatMap((x) => x.lessonLines.map((l) => l.shop.name)))];
   const back = c.transferBack ?? c.transfer;

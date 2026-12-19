@@ -1,9 +1,10 @@
 import { format } from 'date-fns';
-import { GraduationCap, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { Copy, GraduationCap, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { lessonMax, lessonRiders, lessonShare, lessonTimes, privateTotal } from '../lib/combinations';
 import { daysBetween, fromISO } from '../lib/dates';
 import { SKILLS } from '../lib/labels';
+import { copyLesson } from '../lib/lessons';
 import { cx, money, uid } from '../lib/util';
 import type { Currency, LessonOffer, LessonTier, LessonType, PricedTrip, WinterFriend } from '../types';
 import { Avatar, Badge, Button, Field, NumberInput, Segmented, Toggle } from './ui';
@@ -81,7 +82,12 @@ export default function LessonEditor({ lessons, onChange, currency, trip, friend
                   {!l.friendIds.length && <span className="text-xs text-amber-600">No riders assigned</span>}
                 </div>
               </div>
-              <button type="button" className="rounded-full p-1 text-slate-300 hover:text-slate-600" onClick={() => setEditing(l)} title="Edit lesson"><Pencil size={14} /></button>
+              {!editing && (
+                <>
+                  <button type="button" className="rounded-full p-1 text-slate-300 hover:text-slate-600" onClick={() => setEditing(copyLesson(l))} title="Duplicate lesson"><Copy size={14} /></button>
+                  <button type="button" className="rounded-full p-1 text-slate-300 hover:text-slate-600" onClick={() => setEditing(l)} title="Edit lesson"><Pencil size={14} /></button>
+                </>
+              )}
               <button type="button" className="rounded-full p-1 text-slate-300 hover:text-rose-500" onClick={() => onChange(lessons.filter((x) => x.id !== l.id))} title="Remove lesson"><Trash2 size={14} /></button>
             </div>
           ),

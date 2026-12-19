@@ -1,10 +1,14 @@
 import type { LessonOffer, RentalShop } from '../types';
 import { lessonEach, lessonMax } from './combinations';
+import { uid } from './util';
 
 export interface ShopLesson {
   shop: RentalShop;
   lesson: LessonOffer;
 }
+
+/** The same lesson again, to place on other days. It starts without riders, so nobody pays twice. */
+export const copyLesson = (l: LessonOffer): LessonOffer => ({ ...l, id: uid(), dates: [...l.dates], tiers: l.tiers?.map((t) => ({ ...t })), friendIds: [] });
 
 export type LessonSort = 'store' | 'days' | 'length' | 'price' | 'people';
 

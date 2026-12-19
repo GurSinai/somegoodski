@@ -315,7 +315,7 @@ function Extras({ d }: { d: ReportData }) {
   for (const p of passes.values()) cards.push({ icon: '🎫', title: 'Ski pass', sub: `${p.name}${passes.size > 1 ? ` · ${p.n} riders` : ''}`, price: m(p.price), unit: 'per person' });
   const renters = d.costs.filter((c) => c.rental > 0);
   if (renters.length) {
-    const shops = [...new Set(renters.map((c) => c.quote?.shop.name).filter(Boolean))].join(', ');
+    const shops = [...new Set(renters.flatMap((c) => c.quote?.shops.map((s) => s.name) ?? []))].join(', ');
     cards.push({ icon: '🎿', title: 'Gear rental', sub: `${shops} · ${renters.length} renting`, price: m(avgOf(renters, (c) => c.rental)), unit: 'average per renter' });
   }
   const lessons = new Map<string, { title: string; riders: string[]; price: string }>();

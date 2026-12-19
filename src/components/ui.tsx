@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../lib/util';
 import type { DateRange } from '../types';
@@ -31,6 +31,15 @@ export function Button({
         className,
       )}
     />
+  );
+}
+
+/** A "Show …" / "Hide …" button for a part of the page that starts closed. */
+export function ShowButton({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Button size="sm" aria-expanded={open} onClick={onClick}>
+      {children}<ChevronDown size={14} className={cx('transition-transform', open && 'rotate-180')} />
+    </Button>
   );
 }
 

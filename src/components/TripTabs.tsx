@@ -1,17 +1,17 @@
 import { format } from 'date-fns';
-import { ArrowDownNarrowWide, ArrowDownWideNarrow, Check, ExternalLink, GraduationCap, Pencil, PiggyBank, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowDownNarrowWide, ArrowDownWideNarrow, CalendarDays, Copy, ExternalLink, GraduationCap, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { cheaperLeftOut, comparedStores, expenseShare, gasPerVehicle, gearKeys, lessonMax, lessonRiders, hotelPerPerson, passFor, passPrice, quoteFor, rentsGear, shopQuote, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
+import { expenseShare, gasPerVehicle, lessonMax, lessonRiders, hotelPerPerson, passFor, passPrice, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { daysBetween, flightWhen, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
-import { askLabels, gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
-import { filterLessons, LENGTHS, NO_FILTER, shownPrice, sortLessons, type LessonFilter, type LessonSort } from '../lib/lessons';
+import { liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
+import { copyLesson, filterLessons, LENGTHS, NO_FILTER, shownPrice, sortLessons, type LessonFilter, type LessonSort } from '../lib/lessons';
 import { cx, money, moneyRange } from '../lib/util';
 import { useResort, useStore } from '../store/useStore';
 import { symbolOf } from '../lib/fx';
 import type { Currency, Expense, Leg, LessonOffer, PricedTrip, WinterFriend } from '../types';
-import { blankExpense, blankFlight, blankHotel, blankPass, blankShop, blankTransfer, type AnyOption, type OptionKind } from './OptionForms';
+import { blankExpense, blankFlight, blankHotel, blankPass, blankTransfer, type AnyOption, type OptionKind } from './OptionForms';
 import { lessonDaysLabel, lessonFacts, lessonTiersLabel, lessonTitle } from './LessonEditor';
-import { Avatar, Badge, NumberInput } from './ui';
+import { Avatar, Badge, Button, NumberInput, ShowButton } from './ui';
 
 export type EditFn = (kind: OptionKind, option: AnyOption, isNew: boolean) => void;
 interface TabProps {
@@ -297,163 +297,7 @@ export function PassesTab({ trip, friends, edit }: TabProps) {
   );
 }
 
-/* ───────────────────────── Ski stores: rental & lessons ───────────────────────── */
-
-export function RentalTab({ trip, friends, edit }: TabProps) {
-  const currency = useStore((s) => s.settings.currency);
-  const ec = useStore((s) => s.settings.entryCurrency);
-  const setShopChoice = useStore((s) => s.setShopChoice);
-  const m = (n: number) => money(n, currency);
-  const days = skiDaysOf(trip.dates);
-  const renters = friends.filter((f) => gearKeys(f).length > 0);
-  const stores = comparedStores(trip.shops); // ski schools without rental prices stay out
-  const leftOut = trip.shops.filter((s) => rentsGear(s) && !stores.includes(s));
-  const cheaper = cheaperLeftOut(trip.shops, renters, days);
-  const saveOption = useStore((s) => s.saveOption);
-  // saved on the store as entered (the tab shows converted copies)
-  const compare = (shopId: string, on: boolean) => {
-    const shop = useStore.getState().trips.find((t) => t.id === trip.id)?.shops.find((s) => s.id === shopId);
-    if (shop) saveOption(trip.id, 'shops', { ...shop, notCompared: on ? undefined : true });
-  };
-  const names = (ids: string[]) => {
-    const all = ids.map((id) => renters.find((f) => f.id === id)?.name ?? '?');
-    return all.length === renters.length && all.length > 1 ? 'everyone' : all.length > 3 ? `${all.slice(0, 2).join(', ')} and ${all.length - 2} others` : all.join(', ').replace(/, ([^,]*)$/, ' and $1');
-  };
-  const setAll = (shopId: string | null) => renters.forEach((f) => setShopChoice(trip.id, f.id, shopId));
-
-  const unsure = friends.filter((f) => f.ask?.some((t) => t === 'equipment' || t === 'pieces' || t === 'lessons'));
-
-  return (
-    <div className="space-y-8">
-      {unsure.length > 0 && (
-        <p className="rounded-2xl bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
-          <b>Still to ask:</b> {unsure.map((f) => `${f.name} (${askLabels(f).filter((l) => /rental|lessons/.test(l)).join(', ')})`).join(' · ')}. Prices below use the current guess.
-        </p>
-      )}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {trip.shops.map((s) => (
-          <OptionCard key={s.id} origin={s.currency} onClick={() => edit('shops', s, false)} link={s.link} notes={s.notes}
-            title={s.name}
-            tags={<>
-              {rentsGear(s) && <Badge>{Object.keys(s.prices).length} rental items</Badge>}
-              {leftOut.includes(s) && <Badge>Not compared</Badge>}
-              {s.lessons.length > 0 && <Badge color="amber"><GraduationCap size={11} /> {s.lessons.length} lesson{s.lessons.length > 1 ? 's' : ''}</Badge>}
-            </>}
-            price={rentsGear(s) ? (s.basis === 'per-day' ? 'Per day' : 'Whole rental') : s.lessons.length ? 'Lessons only' : 'No prices yet'}
-            priceSub={rentsGear(s) ? 'rental pricing' : 'no rental prices'}
-          />
-        ))}
-        <AddTile onClick={() => edit('shops', blankShop(ec), true)} label="Add ski store" />
-      </div>
-
-      {stores.length > 0 && renters.length > 0 && (
-        <section className="card overflow-hidden">
-          <div className="flex flex-wrap items-end justify-between gap-3 p-6 pb-3">
-            <div>
-              <h3 className="text-lg font-bold">Rental comparison</h3>
-              <p className="text-sm text-slate-500">
-                Gear rental for {days} ski days, per rider. Each rider defaults to the cheapest store with everything they need. Click a cell to choose.
-              </p>
-            </div>
-            <button onClick={() => setAll(null)} className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-900"><RotateCcw size={12} /> Reset to cheapest</button>
-          </div>
-          {cheaper.length > 0 && (
-            <div role="status" className="mx-6 mb-4 space-y-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-              {cheaper.map(({ shop, riderIds, saving }) => (
-                <div key={shop.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <PiggyBank size={16} className="shrink-0 text-emerald-600" />
-                  <span className="min-w-0 flex-1"><b>{shop.name}</b> isn’t in the comparison, but it’s cheaper for {names(riderIds)}: <b>{m(saving)} less</b>{riderIds.length > 1 ? ' in total' : ''}.</span>
-                  <button type="button" onClick={() => compare(shop.id, true)} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800 shadow-sm hover:bg-emerald-100">Put it back</button>
-                </div>
-              ))}
-            </div>
-          )}
-          {leftOut.length > 0 && (
-            <div className="mx-6 mb-4 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-              Not compared:
-              {leftOut.map((s) => (
-                <button key={s.id} type="button" onClick={() => compare(s.id, true)} title={`Put ${s.name} back in the comparison`}
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2.5 py-1 font-semibold text-slate-600 hover:border-sky-300 hover:text-sky-700">
-                  <Plus size={12} /> {s.name}
-                </button>
-              ))}
-              {leftOut.length > 1 && <button type="button" onClick={() => leftOut.forEach((s) => compare(s.id, true))} className="px-1 font-semibold text-sky-600">Put all back</button>}
-            </div>
-          )}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead className="bg-slate-50/80 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                <tr>
-                  <th className="px-6 py-2.5">Rider needs</th>
-                  {stores.map((s) => (
-                    <th key={s.id} className="px-3 py-2.5 text-right align-top">
-                      <div className="flex items-start justify-end gap-1">
-                        <span>{s.name}</span>
-                        {stores.length > 1 && (
-                          <button type="button" onClick={() => compare(s.id, false)} title="Remove from the comparison" aria-label={`Remove ${s.name} from the comparison`}
-                            className="-mr-1 -mt-1 shrink-0 rounded-full p-1.5 text-slate-300 hover:bg-white hover:text-rose-500"><X size={13} /></button>
-                        )}
-                      </div>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {renters.map((f) => {
-                  const quotes = stores.map((s) => shopQuote(s, f, days));
-                  const best = Math.min(...quotes.filter((q) => !q.missing.length).map((q) => q.rental));
-                  const chosen = quoteFor(trip, f)?.shop.id;
-                  return (
-                    <tr key={f.id}>
-                      <td className="px-6 py-3">
-                        <div className="flex items-center gap-2 font-semibold"><Avatar name={f.name} color={f.color} size={24} /> {f.name}</div>
-                        <div className="mt-0.5 text-xs text-slate-400">{gearKeys(f).map(gearLabel).join(' · ')}</div>
-                      </td>
-                      {quotes.map((q) => {
-                        const isChosen = q.shop.id === chosen;
-                        return (
-                          <td key={q.shop.id} className="px-2 py-2 text-right">
-                            <button
-                              onClick={() => setShopChoice(trip.id, f.id, q.shop.id)}
-                              className={cx('w-full rounded-xl px-3 py-2 text-right transition', isChosen ? 'bg-sky-50 ring-2 ring-sky-300' : 'hover:bg-slate-50')}
-                            >
-                              <div className={cx('font-bold', q.rental === best && !q.missing.length && 'text-emerald-600')}>
-                                {isChosen && <Check size={13} className="mr-1 inline text-sky-600" />}{m(q.rental)}
-                              </div>
-                              {q.missing.length > 0 && <div className="text-[10px] text-amber-600">no {q.missing.map(gearLabel).join(', ')}</div>}
-                            </button>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot className="border-t border-slate-200 bg-slate-50/50">
-                <tr>
-                  <td className="px-6 py-3 text-xs font-semibold text-slate-500">Everyone at one store</td>
-                  {stores.map((s) => {
-                    const total = renters.reduce((sum, f) => sum + shopQuote(s, f, days).rental, 0);
-                    return (
-                      <td key={s.id} className="px-3 py-3 text-right">
-                        <button onClick={() => setAll(s.id)} className="rounded-full px-2 py-1 text-xs font-bold text-slate-700 hover:bg-white hover:shadow-sm" title="Send everyone to this store">
-                          {m(total)} →
-                        </button>
-                      </td>
-                    );
-                  })}
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {trip.shops.length > 0 && <LessonsSection trip={trip} friends={friends} edit={edit} />}
-      {trip.shops.length === 0 && <p className="text-sm text-slate-500">Add the ski stores near this resort to compare rental prices and set up lessons.</p>}
-    </div>
-  );
-}
+/* ───────────────────────── Lessons (shown on the ski stores tab, see SkiStores) ───────────────────────── */
 
 function Pick({ label, value, onChange, className, children }: { label: string; value: string; onChange: (v: string) => void; className?: string; children: ReactNode }) {
   return (
@@ -465,7 +309,7 @@ function Pick({ label, value, onChange, className, children }: { label: string; 
 }
 
 /** Every lesson offered by the trip's stores, to sort, filter and assign riders to. */
-function LessonsSection({ trip, friends, edit }: TabProps) {
+export function LessonsSection({ trip, friends }: Omit<TabProps, 'edit'>) {
   const currency = useStore((s) => s.settings.currency);
   const saveOption = useStore((s) => s.saveOption);
   const m = (n: number) => money(n, currency);
@@ -475,41 +319,54 @@ function LessonsSection({ trip, friends, edit }: TabProps) {
   const [filter, setFilter] = useState<LessonFilter>(NO_FILTER);
   const [sort, setSort] = useState<LessonSort>('store');
   const [descending, setDescending] = useState(false);
+  const [open, setOpen] = useState(lessons.length <= 4); // a long list starts with only the lessons someone is in
   const set = (patch: Partial<LessonFilter>) => setFilter((x) => ({ ...x, ...patch }));
   const ridersOf = (l: LessonOffer) => lessonRiders(l, trip.attendeeIds).length;
-  const shown = sortLessons(filterLessons(lessons, filter, ridersOf), sort, descending, ridersOf, filter.people);
+  const [placing, setPlacing] = useState(''); // the lesson whose days are being picked
+  const matching = new Set(filterLessons(lessons, filter, ridersOf));
+  // the one being placed stays in view, even if its new days don't match the filters
+  const shown = sortLessons(lessons.filter((x) => (open ? matching.has(x) : ridersOf(x.lesson) > 0) || x.lesson.id === placing), sort, descending, ridersOf, filter.people);
   const filtering = Object.values(filter).some(Boolean);
   const dayCounts = [...new Set(lessons.map(({ lesson }) => lesson.dates.length).filter(Boolean))].sort((a, b) => a - b);
   const tripDays = trip.dates ? daysBetween(trip.dates.start, trip.dates.end) : [];
 
-  // assignments are saved on the store as entered (the tab shows converted copies)
-  const toggleRider = (shopId: string, lessonId: string, friendId: string) => {
+  // changes are saved on the store as entered (the tab shows converted copies)
+  const changeLessons = (shopId: string, change: (lessons: LessonOffer[]) => LessonOffer[]) => {
     // read the latest store state so quick successive taps don't overwrite each other
     const shop = useStore.getState().trips.find((t) => t.id === trip.id)?.shops.find((s) => s.id === shopId);
     if (!shop) return;
-    const next = shop.lessons.map((l) =>
-      l.id !== lessonId ? l : { ...l, friendIds: l.friendIds.includes(friendId) ? l.friendIds.filter((x) => x !== friendId) : [...l.friendIds, friendId] },
-    );
-    saveOption(trip.id, 'shops', { ...shop, lessons: next });
+    saveOption(trip.id, 'shops', { ...shop, lessons: change(shop.lessons) });
   };
+  const changeLesson = (shopId: string, lessonId: string, change: (l: LessonOffer) => LessonOffer) =>
+    changeLessons(shopId, (list) => list.map((l) => (l.id === lessonId ? change(l) : l)));
+  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const toggleRider = (shopId: string, lessonId: string, friendId: string) =>
+    changeLesson(shopId, lessonId, (l) => ({ ...l, friendIds: toggle(l.friendIds, friendId) }));
+  const toggleDay = (shopId: string, lessonId: string, day: string) =>
+    changeLesson(shopId, lessonId, (l) => ({ ...l, dates: toggle(l.dates, day).sort() }));
+  const duplicate = (shopId: string, lessonId: string) =>
+    changeLessons(shopId, (list) => list.flatMap((l) => {
+      if (l.id !== lessonId) return [l];
+      const copy = copyLesson(l);
+      setPlacing(copy.id);
+      setOpen(true); // the copy has no riders yet
+      return [l, copy];
+    }));
 
   return (
     <section className="card p-6">
-      <div className="mb-1 flex flex-wrap items-end justify-between gap-3">
-        <h3 className="text-lg font-bold">Lessons</h3>
-        {waiting.length > 0 && (
-          <span className="text-xs text-amber-600">Want lessons but not assigned: {waiting.map((f) => `${f.name} (${f.lessons.type})`).join(', ')}</span>
-        )}
-      </div>
-      <p className="mb-4 text-sm text-slate-500">Tap riders to assign them. A private lesson’s full price is split between the riders sharing it.</p>
-      {lessons.length === 0 ? (
-        <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">
-          No lessons yet. Open a store and use <b>Add lesson</b>.
-          {trip.shops.length === 1 && <button className="ml-2 font-semibold text-sky-600" onClick={() => edit('shops', trip.shops[0], false)}>Open {trip.shops[0].name} →</button>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold">Lessons</h3>
+          <p className="text-sm text-slate-500">
+            {lessons.length} lesson{lessons.length > 1 ? 's' : ''} · {assigned.size ? `${assigned.size} rider${assigned.size > 1 ? 's' : ''} signed up` : 'nobody signed up yet'}
+          </p>
+          {waiting.length > 0 && <p className="text-xs text-amber-600">Want lessons but not assigned: {waiting.map((f) => `${f.name} (${f.lessons.type})`).join(', ')}</p>}
         </div>
-      ) : (
-        <>
-        {lessons.length > 1 && (
+        {lessons.length > 4 && <ShowButton open={open} onClick={() => setOpen(!open)}>{open ? 'Hide lessons' : 'Show lessons'}</ShowButton>}
+      </div>
+      {open && <p className="mb-4 mt-3 text-sm text-slate-500">Tap riders to assign them. A private lesson’s full price is split between the riders sharing it. To take the same lesson more than once, duplicate it and pick other days.</p>}
+        {open && lessons.length > 1 && (
           <div className="mb-4 rounded-2xl bg-slate-50/80 p-3">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.5fr)]">
               <Pick label="Store" value={filter.shopId} onChange={(shopId) => set({ shopId })} className="col-span-2 sm:col-span-1">
@@ -554,8 +411,8 @@ function LessonsSection({ trip, friends, edit }: TabProps) {
             </div>
           </div>
         )}
-        {shown.length === 0 && <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">No lessons match these filters.</div>}
-        <div className="grid gap-3 md:grid-cols-2">
+        {open && shown.length === 0 && <div className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-500">No lessons match these filters.</div>}
+        <div className={cx('grid gap-3 md:grid-cols-2', !open && shown.length > 0 && 'mt-4')}>
           {shown.map(({ shop, lesson }) => {
             const riders = lessonRiders(lesson, trip.attendeeIds);
             const sharing = riders.length || filter.people;
@@ -568,7 +425,7 @@ function LessonsSection({ trip, friends, edit }: TabProps) {
               lesson.per === 'course' ? 'whole course' : lesson.dates.length > 1 ? `${lesson.dates.length} days` : lesson.dates.length ? '' : 'per day',
             ].filter(Boolean).join(' · ');
             return (
-              <div key={lesson.id} className="rounded-2xl border border-slate-100 p-4">
+              <div key={lesson.id} className={cx('rounded-2xl border p-4', placing === lesson.id ? 'border-sky-300 ring-2 ring-sky-100' : 'border-slate-100')}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-1.5 font-bold"><GraduationCap size={15} className="text-amber-500" /> {lessonTitle(lesson)}</div>
@@ -581,6 +438,32 @@ function LessonsSection({ trip, friends, edit }: TabProps) {
                     <div className="text-[10px] text-slate-400">{each === null ? 'not in the totals' : unit}</div>
                   </div>
                 </div>
+                {placing === lesson.id && (
+                  <div className="mt-3 space-y-3 rounded-xl bg-slate-50/80 p-3">
+                    <div>
+                      <span className="label">Days</span>
+                      {tripDays.length ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {tripDays.map((d) => <Chip key={d} active={lesson.dates.includes(d)} onClick={() => toggleDay(shop.id, lesson.id, d)}>{format(fromISO(d), 'EEE d')}</Chip>)}
+                        </div>
+                      ) : <p className="text-xs text-amber-600">Set this trip’s dates first to pick lesson days.</p>}
+                    </div>
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <label className="block w-36 shrink-0">
+                        <span className="label">Time</span>
+                        <input className="input px-3 py-2" defaultValue={lesson.time ?? ''} placeholder="9:00–12:00"
+                          onBlur={(e) => { const time = e.target.value.trim() || undefined; if (time !== lesson.time) changeLesson(shop.id, lesson.id, (l) => ({ ...l, time })); }} />
+                      </label>
+                      <div className="ml-auto flex gap-2">
+                        <Button size="sm" variant="ghost" title="Remove lesson"
+                          onClick={() => confirm(`Remove this lesson from ${shop.name}?`) && changeLessons(shop.id, (list) => list.filter((l) => l.id !== lesson.id))}>
+                          <Trash2 size={13} /> Remove
+                        </Button>
+                        <Button size="sm" variant="primary" onClick={() => setPlacing('')}>Done</Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {friends.map((f) => {
                     const on = lesson.friendIds.includes(f.id);
@@ -594,12 +477,16 @@ function LessonsSection({ trip, friends, edit }: TabProps) {
                 </div>
                 {max !== null && riders.length > max && <div className="mt-2 text-xs font-semibold text-amber-600">{riders.length} riders, but it takes up to {max}.</div>}
                 {lesson.notes && <div className="mt-2 text-xs text-slate-400">{lesson.notes}</div>}
+                {placing !== lesson.id && (
+                  <div className="mt-3 flex gap-4 text-xs font-semibold text-sky-600">
+                    <button type="button" className="flex items-center gap-1 hover:text-sky-800" onClick={() => duplicate(shop.id, lesson.id)}><Copy size={12} /> Duplicate</button>
+                    <button type="button" className="flex items-center gap-1 hover:text-sky-800" onClick={() => setPlacing(lesson.id)}><CalendarDays size={12} /> Change days</button>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
-        </>
-      )}
     </section>
   );
 }
@@ -639,7 +526,7 @@ export function ExpensesTab({ trip, friends, edit }: TabProps) {
 
 /* ───────────────────────── Shared bits ───────────────────────── */
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button onClick={onClick} className={cx('rounded-full border px-3 py-1 text-xs font-semibold transition', active ? 'border-sky-400 bg-sky-50 text-sky-800' : 'border-slate-200 text-slate-500 hover:border-slate-300')}>
       {children}

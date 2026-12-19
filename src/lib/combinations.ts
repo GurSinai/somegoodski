@@ -1,5 +1,5 @@
 import type {
-  Expense, FlightOption, GearPriceKey, HotelOption, Leg, LessonOffer, PricedTrip, Range, RentalShop, SkiPassOption, TransferOption, WinterFriend,
+  Expense, FlightOption, GearPiece, GearPriceKey, GearSlot, HotelOption, Leg, LessonOffer, PricedTrip, Range, RentalShop, SkiPassOption, TransferOption, WinterFriend,
 } from '../types';
 import { nightsOf, skiDaysOf } from './dates';
 import { addRange, range, scaleRange } from './util';
@@ -8,6 +8,18 @@ export interface ShopQuote {
   shop: RentalShop;
   rental: number;
   missing: GearPriceKey[]; // needed items this store doesn't rent
+}
+
+export interface RentedItem {
+  key: GearPriceKey;
+  shop: RentalShop;
+  price: number; // for the whole rental
+}
+
+/** What a rider actually rents, from one store or split between several. */
+export interface RentalQuote extends ShopQuote {
+  items: RentedItem[];
+  shops: RentalShop[]; // every store they rent from (with nothing to rent: the store they're at)
 }
 
 export interface FriendCost {
@@ -21,7 +33,7 @@ export interface FriendCost {
   stay: HotelOption | null; // where this friend sleeps: their own pick, else the group's hotel
   pass: SkiPassOption | null;
   skiPass: number;
-  quote: ShopQuote | null; // null = no stores entered yet
+  quote: RentalQuote | null; // null = no stores entered yet
   rental: number;
   lessonLines: LessonLine[];
   lessons: number;
@@ -171,6 +183,63 @@ export function shopQuote(shop: RentalShop, f: WinterFriend, skiDays: number): S
   return { shop, rental, missing };
 }
 
+/** Which of a rider's items a price key is for. */
+export const slotOf = (key: GearPriceKey): GearSlot =>
+  key.startsWith('equipment:') || key.startsWith('snowboard:') ? 'equipment'
+  : key === 'snowboard-boots' ? 'boots' : key === 'goggles-otg' ? 'goggles' : (key as GearPiece);
+
+/** A rider's items from one store, as a rental. */
+function oneStore(q: ShopQuote, f: WinterFriend, skiDays: number): RentalQuote {
+  const items = gearKeys(f).filter((k) => !q.missing.includes(k)).map((key) => ({ key, shop: q.shop, price: itemPrice(q.shop, key)! * (q.shop.basis === 'per-day' ? skiDays : 1) }));
+  return { ...q, items, shops: [q.shop] };
+}
+
+/**
+ * A rider's items, each from the store picked for it or else the cheapest one that has it.
+ * Items that cost the same in several stores go wherever keeps the number of stores down.
+ */
+export function splitQuote(stores: RentalShop[], f: WinterFriend, skiDays: number, picks: Partial<Record<GearSlot, string>> = {}): RentalQuote | null {
+  const ranked = stores.map((s) => shopQuote(s, f, skiDays)).sort(betterQuote).map((q) => q.shop);
+  if (!ranked.length) return null;
+  const keys = gearKeys(f);
+  const chosen = new Map<GearPriceKey, RentedItem>();
+  const missing: GearPriceKey[] = [];
+  // the cheapest offers for each item still to place (several when stores charge the same)
+  const open = new Map<GearPriceKey, RentedItem[]>();
+  for (const key of keys) {
+    const offers = itemOffers(ranked, key, skiDays);
+    const pick = offers.find((o) => o.shop.id === picks[slotOf(key)]);
+    if (pick) chosen.set(key, pick);
+    else if (offers.length) open.set(key, offers.filter((o) => o.price - offers[0].price < 0.005));
+    else missing.push(key);
+  }
+  const placeAt = (shop: RentalShop) => open.forEach((offers, key) => {
+    const offer = offers.find((o) => o.shop === shop);
+    if (offer) { chosen.set(key, offer); open.delete(key); }
+  });
+  // first the stores they have to go to: picked, or the only cheapest one for an item (skis first)
+  for (const { shop } of [...chosen.values(), ...[...open.values()].filter((o) => o.length === 1).flat()]) placeAt(shop);
+  while (open.size) {
+    const reach = (s: RentalShop) => [...open.values()].filter((offers) => offers.some((o) => o.shop === s)).length;
+    placeAt(ranked.reduce((a, b) => (reach(b) > reach(a) ? b : a)));
+  }
+  const items = keys.flatMap((k) => chosen.get(k) ?? []);
+  const shops = [...new Set(items.map((i) => i.shop))];
+  const count = (s: RentalShop) => items.filter((i) => i.shop === s).length;
+  shops.sort((a, b) => count(b) - count(a)); // the main store first
+  return { shop: shops[0] ?? ranked[0], shops: shops.length ? shops : [ranked[0]], items, missing, rental: items.reduce((sum, i) => sum + i.price, 0) };
+}
+
+/** The stores that rent an item, cheapest first (equal prices keep the stores' order). */
+export const itemOffers = (stores: RentalShop[], key: GearPriceKey, skiDays: number): RentedItem[] =>
+  stores.flatMap((shop) => {
+    const p = itemPrice(shop, key);
+    return p === undefined || p === null ? [] : [{ key, shop, price: p * (shop.basis === 'per-day' ? skiDays : 1) }];
+  }).sort((a, b) => a.price - b.price);
+
+/** Whether a rider rents from more than one store by choice. */
+export const splitsRental = (trip: PricedTrip, friendId: string) => trip.shopChoice[friendId] === 'split';
+
 /** Whether a store lists any rental prices. Ski schools that only teach don't. */
 export const rentsGear = (shop: RentalShop) => Object.values(shop.prices).some((p) => p !== undefined && p !== null);
 
@@ -185,17 +254,17 @@ const betterQuote = (a: ShopQuote, b: ShopQuote) => a.missing.length - b.missing
 
 /**
  * Stores left out of the comparison that would rent a rider the same items (or more) for less than
- * the best store in it, biggest saving first.
+ * the best store in it, biggest saving first. For riders who split, it's what adding the store saves.
  */
-export function cheaperLeftOut(shops: RentalShop[], riders: WinterFriend[], skiDays: number): { shop: RentalShop; riderIds: string[]; saving: number }[] {
+export function cheaperLeftOut(shops: RentalShop[], riders: WinterFriend[], skiDays: number, splits: (friendId: string) => boolean = () => false): { shop: RentalShop; riderIds: string[]; saving: number }[] {
   const compared = comparedStores(shops);
-  const best = new Map(riders.map((f) => [f.id, compared.map((s) => shopQuote(s, f, skiDays)).sort(betterQuote)[0]]));
+  const best = new Map(riders.map((f) => [f.id, splits(f.id) ? splitQuote(compared, f, skiDays)! : compared.map((s) => shopQuote(s, f, skiDays)).sort(betterQuote)[0]]));
   return shops
     .filter((s) => rentsGear(s) && !compared.includes(s))
     .map((shop) => {
       const wins = riders.flatMap((f) => {
         const b = best.get(f.id)!;
-        const q = shopQuote(shop, f, skiDays);
+        const q = splits(f.id) ? splitQuote([...compared, shop], f, skiDays)! : shopQuote(shop, f, skiDays);
         // under half a unit would show as "0 less"
         return q.missing.length <= b.missing.length && b.rental - q.rental >= 0.5 ? [{ id: f.id, saving: b.rental - q.rental }] : [];
       });
@@ -206,17 +275,21 @@ export function cheaperLeftOut(shops: RentalShop[], riders: WinterFriend[], skiD
 }
 
 /**
- * The friend's chosen store for rental; by default the cheapest one that has everything they
+ * What the friend rents and where: at their chosen store, or split between stores; by default the cheapest one that has everything they
  * need, or else the one missing the fewest items. Only stores in the comparison count.
  * Null when no store lists rental prices.
  */
-export function quoteFor(trip: PricedTrip, f: WinterFriend): ShopQuote | null {
+export function quoteFor(trip: PricedTrip, f: WinterFriend): RentalQuote | null {
   const days = skiDaysOf(trip.dates);
+  if (splitsRental(trip, f.id)) return splitQuote(comparedStores(trip.shops), f, days, trip.shopSplit?.[f.id]);
   const quotes = comparedStores(trip.shops).map((s) => shopQuote(s, f, days));
   const chosen = quotes.find((q) => q.shop.id === trip.shopChoice[f.id]);
-  if (chosen) return chosen;
-  return quotes.sort(betterQuote)[0] ?? null;
+  const best = chosen ?? quotes.sort(betterQuote)[0];
+  return best ? oneStore(best, f, days) : null;
 }
+
+/** "Alpha doesn’t rent", or "Alpha and Beta don’t rent", for a rider's missing items. */
+export const missingFrom = (q: RentalQuote) => `${q.shops.map((s) => s.name).join(' and ')} ${q.shops.length > 1 ? 'don’t' : 'doesn’t'} rent`;
 
 /** Riders who attend a lesson (assigned and going on the vacation). */
 export const lessonRiders = (l: LessonOffer, attendeeIds: string[]) => l.friendIds.filter((id) => attendeeIds.includes(id));

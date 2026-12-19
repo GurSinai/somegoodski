@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { newFriend } from '../store/useStore';
 import type { PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
 import { bestWindows, freeForRange } from './availability';
-import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonMax, lessonShare, quoteFor, shopQuote, transferPairs, transferPerPerson } from './combinations';
+import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemPrice, lessonMax, lessonShare, missingFrom, quoteFor, shopQuote, splitQuote, transferPairs, transferPerPerson } from './combinations';
 import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
-import { filterLessons, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
+import { findStores } from './stores';
+import { copyLesson, filterLessons, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
 
 const friend = (id: string, days: string[], extra: Partial<WinterFriend> = {}): WinterFriend => ({ ...newFriend(0, { id, name: id }), availability: days, budget: 0, ...extra });
 
@@ -155,6 +156,14 @@ describe('cost math', () => {
     expect(lessonShare({ ...lesson('group', 2, 50, []), priceType: 'from' }, 2)).toBe(100);
   });
 
+  it('duplicates a lesson without its riders', () => {
+    const l = { id: 'l', type: 'private' as const, dates: ['2027-01-10'], people: 0, pricePerPerson: 0, total: 200, tiers: [{ upTo: 2, price: 200 }], time: '9:00', level: null, friendIds: ['a'], notes: 'n' };
+    const copy = copyLesson(l);
+    expect(copy).toEqual({ ...l, id: copy.id, friendIds: [] });
+    expect(copy.id).not.toBe('l');
+    expect(copy.tiers![0]).not.toBe(l.tiers[0]);
+  });
+
   it('filters and sorts lessons', () => {
     const item = (id: string, name: string, days: number, extra: object): ShopLesson =>
       ({ shop: { ...shop(name, 'whole-stay', {}), name }, lesson: { ...lesson('private', days, 0, []), id, ...extra } }) as ShopLesson;
@@ -193,6 +202,53 @@ describe('cost math', () => {
     expect(quoteFor(withSchool, needy)?.shop.id).toBe('s1');
     expect(quoteFor({ ...withSchool, shopChoice: { n: 'school' } }, needy)?.shop.id).toBe('s1'); // "everyone at one store" picked it before
     expect(quoteFor({ ...trip, shops: [school] }, needy)).toBeNull();
+  });
+
+  it('splits a rider between stores', () => {
+    const skis = shop('skis', 'whole-stay', { 'equipment:intermediate': 80, boots: 20, helmet: 15 });
+    const clothes = shop('clothes', 'per-day', { jacket: 5, pants: 5, helmet: 2.5 }); // 6 days: 30, 30, 15
+    const full = shop('full', 'whole-stay', { 'equipment:intermediate': 100, boots: 20, helmet: 25, jacket: 50, pants: 50 });
+    const f = friend('f', [], { gear: { equipment: 'intermediate', pieces: ['boots', 'helmet', 'jacket', 'pants'] } });
+    const shops = [clothes, skis, full];
+    const at = (q: ReturnType<typeof quoteFor>) => q!.items.map((i) => `${i.key}@${i.shop.id}`).join(' ');
+
+    expect(quoteFor({ ...trip, shops }, f)).toMatchObject({ rental: 245, shops: [{ id: 'full' }], missing: [] });
+    const split = quoteFor({ ...trip, shops, shopChoice: { f: 'split' } }, f)!;
+    expect(split.rental).toBe(175);
+    expect(split.shops.map((s) => s.id)).toEqual(['skis', 'clothes']);
+    expect(at(split)).toBe('equipment:intermediate@skis boots@skis helmet@skis jacket@clothes pants@clothes'); // equal boots and helmets: no extra store
+    // one item moved to another store; a pick that isn't compared any more goes back to the cheapest
+    const picked = { ...trip, shops, shopChoice: { f: 'split' }, shopSplit: { f: { equipment: 'full', jacket: 'gone' } } };
+    expect(quoteFor(picked, f)).toMatchObject({ rental: 195 });
+    expect(quoteFor({ ...picked, shops: [clothes, skis, { ...full, notCompared: true }] }, f)!.rental).toBe(175);
+    // nothing has gloves
+    const cold = friend('f', [], { gear: { equipment: 'intermediate', pieces: ['gloves', 'jacket'] } });
+    const q = splitQuote([skis, clothes], cold, 6)!;
+    expect(q).toMatchObject({ rental: 110, missing: ['gloves'] });
+    expect(missingFrom(q)).toBe('skis and clothes don’t rent');
+    // someone who splits hears about a store left out only for what it would save them
+    expect(cheaperLeftOut([skis, full, { ...clothes, notCompared: true }], [f], 6, () => true)).toMatchObject([{ shop: { id: 'clothes' }, saving: 40 }]);
+    const rider = { f: { ...f } }.f;
+    expect(buildCombos({ ...trip, shops, attendeeIds: ['f'], shopChoice: { f: 'split' } }, [rider])[0].costs[0].rental).toBe(175);
+  });
+
+  it('finds stores by what they rent', () => {
+    const skis = { ...shop('Alpine', 'whole-stay', { 'equipment:basic': 60, 'equipment:advanced': 90, boots: 20 }), boardPrices: true };
+    const clothes = { ...shop('Clothes', 'per-day', { jacket: 5, pants: 4 }), notes: 'Next to the lift' };
+    const both = shop('Both', 'whole-stay', { 'equipment:basic': 50, jacket: 70 }); // older store: snowboards cost the same
+    const school = shop('A school', 'whole-stay', {}, [lesson('group', 1, 60, [])]);
+    const shops = [school, skis, clothes, both];
+    const find = (search: string, needs: Parameters<typeof findStores>[2] = []) => findStores(shops, search, needs, 6).map((x) => x.shop.name).join(',');
+    expect(find('')).toBe('Alpine,Both,Clothes,A school');
+    expect(find('LIFT')).toBe('Clothes');
+    expect(find('', ['jacket'])).toBe('Clothes,Both');
+    expect(find('', ['skis'])).toBe('Both,Alpine');
+    expect(find('', ['snowboard'])).toBe('Both');
+    expect(find('', ['skis', 'jacket'])).toBe('Both');
+    expect(find('', ['gloves'])).toBe('');
+    expect(find('', ['lessons'])).toBe('A school');
+    expect(findStores(shops, '', ['jacket', 'pants'], 6)[0]).toMatchObject({ total: 54 });
+    expect(findStores([skis], '', ['skis'], 6)[0].prices).toEqual([{ need: 'skis', price: 60, from: true }]);
   });
 
   it('leaves stores out of the comparison and flags the cheaper ones', () => {

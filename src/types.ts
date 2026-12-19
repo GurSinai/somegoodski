@@ -258,6 +258,9 @@ export type GearPriceKey =
   | 'snowboard-boots'
   | 'goggles-otg'; // goggles that fit over glasses
 
+/** One kind of gear a rider rents, whatever their level, sport or goggles: `equipment` = skis or snowboard. */
+export type GearSlot = 'equipment' | GearPiece;
+
 /** A private lesson's price when up to this many riders share it. */
 export interface LessonTier {
   upTo: number;
@@ -340,8 +343,10 @@ export interface Trip {
   passChoice: Record<string, string>;
   /** Per-friend hotel (option id or 'none'); missing = the group's hotel. */
   hotelChoice?: Record<string, string>;
-  /** Per-friend rental shop; missing = cheapest shop for them. */
+  /** Per-friend rental shop, or 'split' to rent each item where it's cheapest; missing = cheapest shop for them. */
   shopChoice: Record<string, string>;
+  /** For friends who split: the shop picked for an item (missing = the cheapest one for it). */
+  shopSplit?: Record<string, Partial<Record<GearSlot, string>>>;
   selectedComboId: string | null;
   createdAt: string;
 }

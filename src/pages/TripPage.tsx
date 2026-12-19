@@ -4,8 +4,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { LuggageEditor } from '../components/Bags';
 import OptionDrawer, { type AnyOption, type OptionKind } from '../components/OptionForms';
 import { SectionExportDrawer, type ExportSection } from '../components/SectionReports';
+import SkiStoresTab from '../components/SkiStores';
 import TripComparison from '../components/TripComparison';
-import { ExpensesTab, FlightsTab, HotelsTab, PassesTab, RentalTab, TransfersTab } from '../components/TripTabs';
+import { ExpensesTab, FlightsTab, HotelsTab, PassesTab, TransfersTab } from '../components/TripTabs';
 import { Badge, Button, DateRangeFields, Mountains } from '../components/ui';
 import { freeForRange } from '../lib/availability';
 import { formatRange, nightsOf } from '../lib/dates';
@@ -135,7 +136,7 @@ export default function TripPage() {
       {tab === 'transfers' && <TransfersTab {...tabProps} />}
       {tab === 'hotels' && <HotelsTab {...tabProps} />}
       {tab === 'skiPasses' && <PassesTab {...tabProps} />}
-      {tab === 'shops' && <RentalTab {...tabProps} />}
+      {tab === 'shops' && <SkiStoresTab {...tabProps} />}
       {tab === 'expenses' && <ExpensesTab {...tabProps} />}
       {tab === 'luggage' && (
         <LuggageEditor vacation={vacation} friends={going}

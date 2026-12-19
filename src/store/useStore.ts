@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
-  Airport, AppData, Currency, DateRange, Expense, FlightOption, Friend, HotelOption, ISODate, Leg, LegChoice, LuggageItem, PricedTrip,
+  Airport, AppData, Currency, DateRange, Expense, FlightOption, Friend, GearSlot, HotelOption, ISODate, Leg, LegChoice, LuggageItem, PricedTrip,
   RentalShop, Resort, Settings, SkiPassOption, TransferOption, Trip, Vacation, VacationGuest, VacationPerson, Winter, WinterFriend, WinterParticipant,
 } from '../types';
 import { createInitialData, defaultSeason } from '../data/seed';
@@ -52,7 +52,10 @@ interface Actions {
   setFlightChoice: (tripId: string, friendId: string, leg: Leg, choice: LegChoice | null) => void;
   setHotelChoice: (tripId: string, friendId: string, hotelId: string | null) => void;
   setPassChoice: (tripId: string, friendId: string, passId: string | null) => void;
+  /** A store, 'split' (each item where it's cheapest) or null (the cheapest store). Forgets the items' own stores. */
   setShopChoice: (tripId: string, friendId: string, shopId: string | null) => void;
+  /** Rents one item at a store, splitting the friend's rental; null = wherever it's cheapest. */
+  setItemShop: (tripId: string, friendId: string, slot: GearSlot, shopId: string | null) => void;
   // resorts & airports
   addResort: (r: Omit<Resort, 'id'>) => string;
   updateResort: (id: string, patch: Partial<Resort>) => void;
@@ -330,7 +333,20 @@ export const useStore = create<Store>()(
       setPassChoice: (tripId, friendId, passId) =>
         set((s) => ({ trips: mapById(s.trips, tripId, (t) => ({ ...t, passChoice: withKey(t.passChoice, friendId, passId) })) })),
       setShopChoice: (tripId, friendId, shopId) =>
-        set((s) => ({ trips: mapById(s.trips, tripId, (t) => ({ ...t, shopChoice: withKey(t.shopChoice, friendId, shopId) })) })),
+        set((s) => ({
+          trips: mapById(s.trips, tripId, (t) => {
+            const { [friendId]: _, ...shopSplit } = t.shopSplit ?? {};
+            return { ...t, shopChoice: withKey(t.shopChoice, friendId, shopId), shopSplit };
+          }),
+        })),
+      setItemShop: (tripId, friendId, slot, shopId) =>
+        set((s) => ({
+          trips: mapById(s.trips, tripId, (t) => ({
+            ...t,
+            shopChoice: withKey(t.shopChoice, friendId, 'split'),
+            shopSplit: { ...t.shopSplit, [friendId]: withKey((t.shopSplit?.[friendId] ?? {}) as Record<string, string>, slot, shopId) },
+          })),
+        })),
 
       addResort: (r) => {
         const id = uid();
