@@ -1,6 +1,6 @@
 import { AlertTriangle, Check, ExternalLink, FileDown, Loader2 } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
-import { downloadPdf, type SavedPdf } from '../lib/pdf';
+import { downloadPdf, type PdfOptions, type SavedPdf } from '../lib/pdf';
 import type { Combo } from '../lib/combinations';
 import { isLocalServer } from '../lib/util';
 import { useStore } from '../store/useStore';
@@ -34,11 +34,11 @@ export function usePdfExport() {
   const [saved, setSaved] = useState<SavedPdf | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (key: string, pages: ReactElement[], filename: string) => {
+  const run = async (key: string, pages: ReactElement[], filename: string, options?: PdfOptions) => {
     setBusy(key);
     setError(null);
     try {
-      setSaved(await downloadPdf(pages, filename));
+      setSaved(await downloadPdf(pages, filename, options));
     } catch (e) {
       setSaved(null);
       const msg = (e as Error).message || 'Unknown error';

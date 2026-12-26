@@ -2,7 +2,7 @@ import { ArrowLeft, ClipboardList, NotebookPen, Users } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
 import { Band, DocHeader } from '../components/PdfTemplate';
-import { FriendReport, GroupReport, PerPersonBlock, ReportSections, reportHeader } from '../components/Reports';
+import { FriendReport, GroupReport, PerPersonBlock, ReportSections, reportHeader, reportPdfOptions } from '../components/Reports';
 import { Avatar, Button } from '../components/ui';
 import VacationHeader from '../components/VacationTabs';
 import { fileSafe } from '../lib/pdf';
@@ -85,11 +85,11 @@ export function SummaryView({ vacation, onCompare }: { vacation: Vacation; onCom
         ))}
         <div className="ml-auto">
           {rider ? (
-            <PdfButton id={rider.id} exporter={exporter} variant="primary" size="sm" onClick={() => exporter.run(rider.id, [<FriendReport data={data} friendId={rider.id} />], `${base}-${fileSafe(rider.name)}.pdf`)}>
+            <PdfButton id={rider.id} exporter={exporter} variant="primary" size="sm" onClick={() => exporter.run(rider.id, [<FriendReport data={data} friendId={rider.id} />], `${base}-${fileSafe(rider.name)}.pdf`, reportPdfOptions(data))}>
               {rider.name}’s PDF
             </PdfButton>
           ) : (
-            <PdfButton id="group" exporter={exporter} variant="primary" size="sm" onClick={() => exporter.run('group', [<GroupReport data={data} />], `${base}-group-summary.pdf`)}>
+            <PdfButton id="group" exporter={exporter} variant="primary" size="sm" onClick={() => exporter.run('group', [<GroupReport data={data} />], `${base}-group-summary.pdf`, reportPdfOptions(data))}>
               Group PDF
             </PdfButton>
           )}

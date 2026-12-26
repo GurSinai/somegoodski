@@ -6,7 +6,8 @@ import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { officialSiteOf, siteLabel } from '../lib/resortLinks';
-import { trailMapUrl } from '../lib/trailMaps';
+import { hdTrailMapUrl, trailMapUrl } from '../lib/trailMaps';
+import type { PdfOptions } from '../lib/pdf';
 import { PdfHotelPhotos } from './HotelPhotos';
 import { addRange, cx, isLink, linkSite, mapsUrl, money, moneyRange, range } from '../lib/util';
 import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
@@ -504,6 +505,24 @@ function Report({ d, riderId }: { d: ReportData; riderId?: string }) {
       <ReportSections d={d} riderId={riderId} />
     </DocSheet>
   );
+}
+
+/** The vacation PDFs end with the resort's trail map on a page of its own, as sharp as the saved map allows. */
+export function reportPdfOptions(d: ReportData): PdfOptions {
+  const slug = d.resort?.indexSlug;
+  const pdf = hdTrailMapUrl(slug);
+  const image = trailMapUrl(slug);
+  if (!pdf && !image) return {};
+  const site = officialSiteOf(d.resort);
+  return {
+    endMap: {
+      title: `Trail map – ${resortName(d)}`,
+      pdf,
+      image,
+      link: site ? { label: siteLabel(site), url: site } : undefined,
+      credit: pdf ? 'Map: the resort’s own trail map, via skimap.org' : 'Map: skiresort.com',
+    },
+  };
 }
 
 export const GroupReport = ({ data }: { data: ReportData }) => <Report d={data} />;

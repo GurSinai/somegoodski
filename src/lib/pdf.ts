@@ -46,6 +46,91 @@ export function preloadPdfLibs() {
   loadLibs().catch(() => {}); // a failed preload is retried on export
 }
 
+/** A full page at the end of the PDF with a trail map at its own resolution (not through html2canvas). */
+export interface EndMap {
+  title: string;
+  pdf?: string; // a high-resolution map as a PDF: its first page is drawn
+  image?: string; // otherwise an image
+  link?: { label: string; url: string }; // e.g. the resort's official website
+  credit?: string;
+}
+
+export interface PdfOptions {
+  endMap?: EndMap;
+}
+
+const MAP_PX = 4200; // the map's longest side when drawn from a PDF: sharp when zoomed, a few MB in the file
+
+/** Draws the first page of a PDF onto a canvas, its longest side about MAP_PX. */
+async function pdfPageCanvas(url: string): Promise<HTMLCanvasElement> {
+  const pdfjs = await import('pdfjs-dist');
+  const { default: workerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  const doc = await pdfjs.getDocument({ url }).promise;
+  try {
+    const page = await doc.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: MAP_PX / Math.max(base.width, base.height) });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return canvas;
+  } finally {
+    doc.destroy();
+  }
+}
+
+async function imageCanvas(url: string): Promise<HTMLCanvasElement> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  canvas.getContext('2d')!.drawImage(img, 0, 0);
+  return canvas;
+}
+
+/** Adds the end map as the PDF's last page, landscape for a wide map. A map that won't load is left out. */
+async function addEndMap(pdf: import('jspdf').jsPDF, map: EndMap, first: boolean) {
+  let canvas: HTMLCanvasElement | null = null;
+  if (map.pdf) canvas = await pdfPageCanvas(map.pdf).catch(() => null);
+  if (!canvas && map.image) canvas = await imageCanvas(map.image).catch(() => null);
+  if (!canvas) return;
+  const landscape = canvas.width > canvas.height;
+  if (first) pdf.deletePage(1);
+  pdf.addPage('a4', landscape ? 'l' : 'p');
+  const W = pdf.internal.pageSize.getWidth();
+  const H = pdf.internal.pageSize.getHeight();
+  const M = 20;
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(13);
+  pdf.setTextColor(15, 23, 42);
+  pdf.text(map.title, M, M + 10);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(9);
+  if (map.link) {
+    pdf.setTextColor(2, 132, 199);
+    const label = `Official website: ${map.link.label}`;
+    pdf.textWithLink(label, W - M - pdf.getTextWidth(label), M + 10, { url: map.link.url });
+  }
+  const top = M + 20;
+  const bottom = map.credit ? 14 : 0;
+  const scale = Math.min((W - 2 * M) / canvas.width, (H - top - M - bottom) / canvas.height);
+  const w = canvas.width * scale;
+  const h = canvas.height * scale;
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', (W - w) / 2, top, w, h, undefined, 'FAST');
+  if (map.credit) {
+    pdf.setTextColor(148, 163, 184);
+    pdf.setFontSize(7.5);
+    pdf.text(map.credit, W - M, top + h + 10, { align: 'right' });
+  }
+}
+
 export interface SavedPdf {
   url: string; // object URL, valid until the next export replaces it
   filename: string;
@@ -72,9 +157,9 @@ function saveBlob(blob: Blob, filename: string): string {
  * Renders React pages off-screen and saves them as one PDF (each element starts a new page;
  * a tall element continues onto further pages). Rendering through the browser keeps the
  * app's styling and any script (e.g. Hebrew names) intact. Returns a link to the file in
- * case the browser didn't save it automatically.
+ * case the browser didn't save it automatically. An end map, if given, becomes the last page.
  */
-export async function downloadPdf(pages: ReactElement[], filename: string): Promise<SavedPdf> {
+export async function downloadPdf(pages: ReactElement[], filename: string, options: PdfOptions = {}): Promise<SavedPdf> {
   // hotel photos come from this device (or the account): load them first, so pages draw them in one go
   const [[{ default: html2canvas }, { jsPDF }]] = await Promise.all([loadLibs(), loadAllHotelPhotos().catch(() => {})]);
   const host = document.createElement('div');
@@ -148,6 +233,7 @@ export async function downloadPdf(pages: ReactElement[], filename: string): Prom
         y = end;
       }
     }
+    if (options.endMap) await addEndMap(pdf, options.endMap, first);
     return { url: saveBlob(pdf.output('blob'), filename), filename };
   } finally {
     root.unmount();

@@ -5,7 +5,7 @@ import { primeAudio } from '../lib/epicMusic';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PdfButton, PdfStatus, usePdfExport, useReportData } from '../components/PdfExport';
-import { FriendReport, GroupReport } from '../components/Reports';
+import { FriendReport, GroupReport, reportPdfOptions } from '../components/Reports';
 import { Avatar, Badge, Button, DateRangeFields, Drawer } from '../components/ui';
 import { freeForRange } from '../lib/availability';
 import { formatRange, nightsOf, skiDaysOf } from '../lib/dates';
@@ -328,11 +328,11 @@ function ExportPanel({ winter, vacation, trips, friends }: { winter: Winter; vac
             <Button variant="accent" className="w-full"><ClipboardList size={16} /> Vacation summary</Button>
           </Link>
           <div className="mt-2 space-y-2">
-            <PdfButton id="group" exporter={exporter} className="w-full" onClick={() => exporter.run('group', [<GroupReport data={data} />], `${base}-group-summary.pdf`)}>
+            <PdfButton id="group" exporter={exporter} className="w-full" onClick={() => exporter.run('group', [<GroupReport data={data} />], `${base}-group-summary.pdf`, reportPdfOptions(data))}>
               Group price summary PDF
             </PdfButton>
             <PdfButton id="all" exporter={exporter} className="w-full"
-              onClick={() => exporter.run('all', data.costs.map((c) => <FriendReport key={c.friendId} data={data} friendId={c.friendId} />), `${base}-all-riders.pdf`)}>
+              onClick={() => exporter.run('all', data.costs.map((c) => <FriendReport key={c.friendId} data={data} friendId={c.friendId} />), `${base}-all-riders.pdf`, reportPdfOptions(data))}>
               All riders, one page each
             </PdfButton>
             <PdfStatus exporter={exporter} />
@@ -349,7 +349,7 @@ function ExportPanel({ winter, vacation, trips, friends }: { winter: Winter; vac
                     <div className="truncate text-sm font-semibold">{f.name}</div>
                     <div className={cx('text-xs', c.overBy ? 'text-rose-500' : 'text-slate-400')}>{moneyRange(c.total, currency)}{c.overBy ? ` · ${money(c.overBy, currency)} over` : ''}</div>
                   </div>
-                  <PdfButton id={c.friendId} exporter={exporter} size="sm" onClick={() => exporter.run(c.friendId, [<FriendReport data={data} friendId={c.friendId} />], `${base}-${fileSafe(f.name)}.pdf`)}>
+                  <PdfButton id={c.friendId} exporter={exporter} size="sm" onClick={() => exporter.run(c.friendId, [<FriendReport data={data} friendId={c.friendId} />], `${base}-${fileSafe(f.name)}.pdf`, reportPdfOptions(data))}>
                     PDF
                   </PdfButton>
                 </div>
