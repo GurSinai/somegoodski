@@ -2,7 +2,7 @@
 // src/assets/trailmaps-hd/<resort id>.pdf (or .jpg/.png when a much newer map exists only as an image).
 // An entry gives a direct "url", or a "skimap" name: then the newest winter (downhill) map of the
 // best matching ski area on skimap.org, which collects resorts' official maps; "area" pins a skimap
-// ski area id. What it did goes to scripts/hd-maps-report.txt.
+// ski area id, "maps" a list of skimap map ids (the first PDF wins, else the first large image). What it did goes to scripts/hd-maps-report.txt.
 // Run by .github/workflows/fetch-hd-maps.yml (resort sites can't be reached from every machine).
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
@@ -69,9 +69,10 @@ for (const [id, entry] of Object.entries(list)) {
       report.push(`${id}: ${entry.url} -> saved ${mb(buf)}`);
       continue;
     }
-    const area = entry.area ? { id: String(entry.area), name: '(pinned)' } : await skimapArea(entry.skimap);
+    const area = entry.maps ? { id: '-', name: `pinned maps ${entry.maps.join(', ')}` } : entry.area ? { id: String(entry.area), name: '(pinned)' } : await skimapArea(entry.skimap);
     if (!area) { report.push(`${id}: no skimap area for "${entry.skimap}"`); continue; }
-    const maps = (await winterMaps(area.id)).slice(0, 15);
+    // "maps" pins skimap map ids, best first (e.g. the whole ski area rather than one resort's map)
+    const maps = entry.maps ? entry.maps.map((m, i) => ({ id: String(m), year: 9999 - i })) : (await winterMaps(area.id)).slice(0, 15);
     const newest = maps[0]?.year ?? 0;
     // the newest PDF, unless it's much older than the newest map: then the newest large image
     let pdf = null;

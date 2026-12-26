@@ -49,7 +49,8 @@ export function preloadPdfLibs() {
 /** A full page at the end of the PDF with a trail map at its own resolution (not through html2canvas). */
 export interface EndMap {
   title: string;
-  pdf?: string; // a high-resolution map as a PDF: its first page is drawn
+  pdf?: string; // a high-resolution map as a PDF
+  page?: number; // the PDF's page with the map (1 if not given)
   image?: string; // otherwise an image
   link?: { label: string; url: string }; // e.g. the resort's official website
   credit?: string;
@@ -61,14 +62,14 @@ export interface PdfOptions {
 
 const MAP_PX = 4200; // the map's longest side when drawn from a PDF: sharp when zoomed, a few MB in the file
 
-/** Draws the first page of a PDF onto a canvas, its longest side about MAP_PX. */
-async function pdfPageCanvas(url: string): Promise<HTMLCanvasElement> {
+/** Draws a page of a PDF onto a canvas, its longest side about MAP_PX. */
+async function pdfPageCanvas(url: string, pageNo = 1): Promise<HTMLCanvasElement> {
   const pdfjs = await import('pdfjs-dist');
   const { default: workerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
   const doc = await pdfjs.getDocument({ url }).promise;
   try {
-    const page = await doc.getPage(1);
+    const page = await doc.getPage(Math.min(pageNo, doc.numPages));
     const base = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({ scale: MAP_PX / Math.max(base.width, base.height) });
     const canvas = document.createElement('canvas');
@@ -98,7 +99,7 @@ async function imageCanvas(url: string): Promise<HTMLCanvasElement> {
 /** Adds the end map as the PDF's last page, landscape for a wide map. A map that won't load is left out. */
 async function addEndMap(pdf: import('jspdf').jsPDF, map: EndMap, first: boolean) {
   let canvas: HTMLCanvasElement | null = null;
-  if (map.pdf) canvas = await pdfPageCanvas(map.pdf).catch(() => null);
+  if (map.pdf) canvas = await pdfPageCanvas(map.pdf, map.page).catch(() => null);
   if (!canvas && map.image) canvas = await imageCanvas(map.image).catch(() => null);
   if (!canvas) return;
   const landscape = canvas.width > canvas.height;

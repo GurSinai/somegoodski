@@ -519,6 +519,7 @@ export function reportPdfOptions(d: ReportData): PdfOptions {
     endMap: {
       title: `Trail map – ${resortName(d)}`,
       pdf,
+      page: hd?.page,
       image,
       link: site ? { label: siteLabel(site), url: site } : undefined,
       credit: hd ? 'Map: the resort’s trail map, via skimap.org' : 'Map: skiresort.com',

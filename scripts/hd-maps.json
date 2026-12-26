@@ -1,6 +1,11 @@
 {
   "les-3-vallees-val-thorens-les-menuires-meribel-courchevel": {
-    "skimap": "Val Thorens"
+    "skimap": "Val Thorens",
+    "maps": [
+      34989,
+      47834
+    ],
+    "replace": true
   },
   "les-portes-du-soleil-morzine-avoriaz-les-gets-chatel-morgins-champery": {
     "skimap": "Avoriaz"
@@ -33,15 +38,19 @@
     "skimap": "Flaine"
   },
   "serre-chevalier-briancon-chantemerle-villeneuve-la-salle-le-monetier-les-bains": {
-    "skimap": "Serre Chevalier",
-    "replace": true
+    "skimap": "Serre Chevalier"
   },
   "alpe-dhuez": {
-    "skimap": "Alpe d'Huez"
+    "skimap": "Alpe d'Huez",
+    "maps": [
+      44282,
+      30184,
+      32885
+    ],
+    "replace": true
   },
   "ischgl-samnaun-silvretta-arena": {
-    "skimap": "Ischgl",
-    "replace": true
+    "skimap": "Ischgl"
   },
   "arosa-lenzerheide": {
     "skimap": "Lenzerheide"
@@ -50,8 +59,7 @@
     "skimap": "La Plagne"
   },
   "les-2-alpes": {
-    "skimap": "Les Deux Alpes",
-    "replace": true
+    "skimap": "Les Deux Alpes"
   },
   "grandvalira-pas-de-la-casa-grau-roig-soldeu-el-tarter-canillo-encamp": {
     "skimap": "Soldeu"
@@ -63,8 +71,7 @@
     "skimap": "Les Saisies"
   },
   "kitzski-kitzbuehel-kirchberg": {
-    "skimap": "Kitzbühel",
-    "replace": true
+    "skimap": "Kitzbühel"
   },
   "serfaus-fiss-ladis": {
     "skimap": "Serfaus"
@@ -97,26 +104,27 @@
     "skimap": "Madonna di Campiglio"
   },
   "st-moritz-corviglia": {
-    "skimap": "Corviglia",
-    "replace": true
+    "skimap": "Corviglia"
   },
   "zillertal-arena-zell-am-ziller-gerlos-koenigsleiten-hochkrimml": {
-    "skimap": "Zillertal Arena",
-    "replace": true
+    "skimap": "Zillertal Arena"
   },
   "la-molina-masella-alp2500": {
-    "skimap": "La Molina"
+    "skimap": "La Molina",
+    "maps": [
+      46796,
+      30829
+    ],
+    "replace": true
   },
   "soelden": {
-    "skimap": "Sölden",
-    "replace": true
+    "skimap": "Sölden"
   },
   "espace-san-bernardo-la-rosiere-la-thuile": {
     "skimap": "La Rosière"
   },
   "formigal": {
-    "skimap": "Formigal",
-    "replace": true
+    "skimap": "Formigal"
   },
   "mayrhofen-penken-ahorn-rastkogel-eggalm-mountopolis": {
     "skimap": "Mayrhofen"
