@@ -153,7 +153,8 @@ export interface ResortInfo {
   lifts?: number;
   levels?: { beginner?: number; intermediate?: number; advanced?: number }; // % of pistes
   skiArea?: string;
-  website?: string;
+  website?: string; // where the facts come from (skiresort.com for indexed resorts)
+  officialSite?: string; // the resort's own website; empty = the bundled one (src/data/officialSites.ts)
   notes?: string;
 }
 

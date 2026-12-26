@@ -5,6 +5,7 @@ import { gasPerVehicle, itemPrice, missingFrom, needsStore, vehiclesNeeded } fro
 import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
+import { officialSiteOf, siteLabel } from '../lib/resortLinks';
 import { trailMapUrl } from '../lib/trailMaps';
 import { PdfHotelPhotos } from './HotelPhotos';
 import { addRange, cx, isLink, linkSite, mapsUrl, money, moneyRange, range } from '../lib/util';
@@ -379,14 +380,30 @@ function ClosingNotes({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; 
 
 /* ───────────────────────── the document ───────────────────────── */
 
+/** The resort's official website, as a clickable line. */
+const OfficialSite = ({ url }: { url: string }) => (
+  <span>Official website: <a href={url} className="font-semibold text-sky-600">{siteLabel(url)} ↗</a></span>
+);
+
 function TripMap({ d }: { d: ReportData }) {
   const url = trailMapUrl(d.resort?.indexSlug);
-  if (!url) return null;
+  const site = officialSiteOf(d.resort);
+  if (!url && !site) return null;
+  if (!url) {
+    return (
+      <div data-pdf-block className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] text-slate-600">
+        <OfficialSite url={site!} />
+      </div>
+    );
+  }
   return (
     <div data-pdf-block className="overflow-hidden rounded-lg border border-slate-200">
       <Band icon={MapIcon} color="#10b981" title="Trail map" note={d.resort?.country} />
       <img src={url} alt="" className="block max-h-[360px] w-full object-contain" />
-      <div className="border-t border-slate-100 px-3 py-1 text-right text-[8.5px] text-slate-400">Map: skiresort.com</div>
+      <div className="flex justify-between gap-3 border-t border-slate-100 px-3 py-1 text-[8.5px] text-slate-400">
+        <span className="text-[10px] text-slate-600">{site && <OfficialSite url={site} />}</span>
+        <span>Map: skiresort.com</span>
+      </div>
     </div>
   );
 }

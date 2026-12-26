@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { buildCombos, coversBoth, gasPerVehicle, gearKeys, hotelPerPerson, lessonRiders, passFor, passPrice, quoteFor, rentsGear, transferCost, vacationDaysOf, vehiclesNeeded, type Combo } from '../lib/combinations';
 import { formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
+import { officialSiteOf, siteLabel } from '../lib/resortLinks';
 import { storeSheet } from '../lib/stores';
 import { cx, money, moneyRange } from '../lib/util';
 import type { Airport, FlightOption, HotelOption, Leg, LessonOffer, PricedTrip, RentalShop, Resort, ResortAirport, TransferOption, Vacation, WinterFriend } from '../types';
@@ -82,11 +83,13 @@ export function TripDocument({ data, sections }: { data: SectionData; sections: 
   const chosenOnly = sections.every((s) => s.mode === 'chosen');
   const storesOnly = sections.every((s) => s.section === 'shops');
   const n = data.trip.attendeeIds.length;
-  const facts: [string, string][] = [
+  const site = officialSiteOf(data.resort);
+  const facts: [string, ReactNode][] = [
     ['Dates', formatRange(data.trip.dates)],
     ['Nights', String(nightsOf(data.trip.dates))],
     ['Riders', String(n)],
     ['Prices', `${data.currency}, per person`],
+    ...(site ? [['Website', <a href={site} className="text-sky-600">{siteLabel(site)} ↗</a>] as [string, ReactNode]] : []),
   ];
   return (
     <DocSheet legend={chosenOnly || storesOnly ? '' : undefined}>

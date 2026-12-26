@@ -5,6 +5,7 @@ import ResortIndexPanel, { Stars } from '../components/ResortIndexPanel';
 import { Badge, Button, Field, Mountains, NumberInput } from '../components/ui';
 import { RESORT_INDEX } from '../data/resortIndex';
 import { formatRange } from '../lib/dates';
+import { officialSiteOf, siteLabel } from '../lib/resortLinks';
 import { useActiveWinter, useResort, useStore, useVacationsOf } from '../store/useStore';
 import type { Resort, ResortInfo } from '../types';
 import { driveTime } from './Resorts';
@@ -132,6 +133,7 @@ const INFO_FIELDS: { key: keyof ResortInfo; label: string; unit?: string; type: 
   { key: 'altitudeTop', label: 'Top altitude', unit: 'm', type: 'number' },
   { key: 'pisteKm', label: 'Pistes', unit: 'km', type: 'number' },
   { key: 'lifts', label: 'Lifts', type: 'number' },
+  { key: 'officialSite', label: 'Official website', type: 'text' },
   { key: 'website', label: 'Website', type: 'text' },
 ];
 
@@ -154,7 +156,7 @@ function InfoCard({ resort }: { resort: Resort }) {
             <Button size="sm" variant="primary" onClick={() => { updateResort(resort.id, draft); setEditing(false); }}>Save</Button>
           </div>
         ) : (
-          <Button size="sm" variant="ghost" onClick={() => { setDraft(resort); setEditing(true); }}>
+          <Button size="sm" variant="ghost" onClick={() => { setDraft({ ...resort, info: { ...resort.info, officialSite: officialSiteOf(resort) } }); setEditing(true); }}>
             <Pencil size={14} /> Edit
           </Button>
         )}
@@ -196,13 +198,17 @@ function InfoCard({ resort }: { resort: Resort }) {
         <div className="space-y-4">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
             {INFO_FIELDS.map((f) => {
-              const v = resort.info[f.key];
+              const v = f.key === 'officialSite' ? officialSiteOf(resort) : resort.info[f.key];
               return (
                 <div key={f.key}>
                   <dt className="text-xs text-slate-500">{f.label}</dt>
                   <dd className="text-sm font-medium">
                     {v === undefined || v === '' ? (
                       <span className="font-normal italic text-slate-400">to be gathered</span>
+                    ) : f.key === 'officialSite' ? (
+                      <a href={String(v)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sky-600 hover:underline">
+                        {siteLabel(String(v))} <ExternalLink size={12} />
+                      </a>
                     ) : f.key === 'website' ? (
                       <a href={String(v)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sky-600 hover:underline">
                         Link <ExternalLink size={12} />
