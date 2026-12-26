@@ -1,4 +1,4 @@
-# Downloads the high-resolution trail maps listed in scripts/hd-maps.json into public/trailmaps/
+# Downloads the high-resolution trail maps listed in scripts/hd-maps.json into src/assets/trailmaps-hd/
 # and commits them to the branch it runs on. Runs on demand, or when the list or script changes.
 name: Fetch HD trail maps
 
@@ -23,6 +23,6 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/trailmaps scripts/hd-maps-report.txt
+          git add src/assets/trailmaps-hd scripts/hd-maps-report.txt
           git diff --cached --quiet || git commit -m "HD trail maps from scripts/hd-maps.json"
           git push

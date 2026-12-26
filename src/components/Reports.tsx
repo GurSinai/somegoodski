@@ -6,7 +6,7 @@ import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { officialSiteOf, siteLabel } from '../lib/resortLinks';
-import { hdTrailMapUrl, trailMapUrl } from '../lib/trailMaps';
+import { hdTrailMap, trailMapUrl } from '../lib/trailMaps';
 import type { PdfOptions } from '../lib/pdf';
 import { PdfHotelPhotos } from './HotelPhotos';
 import { addRange, cx, isLink, linkSite, mapsUrl, money, moneyRange, range } from '../lib/util';
@@ -510,8 +510,9 @@ function Report({ d, riderId }: { d: ReportData; riderId?: string }) {
 /** The vacation PDFs end with the resort's trail map on a page of its own, as sharp as the saved map allows. */
 export function reportPdfOptions(d: ReportData): PdfOptions {
   const slug = d.resort?.indexSlug;
-  const pdf = hdTrailMapUrl(slug);
-  const image = trailMapUrl(slug);
+  const hd = hdTrailMap(slug);
+  const pdf = hd?.pdf;
+  const image = hd?.image ?? trailMapUrl(slug);
   if (!pdf && !image) return {};
   const site = officialSiteOf(d.resort);
   return {
@@ -520,7 +521,7 @@ export function reportPdfOptions(d: ReportData): PdfOptions {
       pdf,
       image,
       link: site ? { label: siteLabel(site), url: site } : undefined,
-      credit: pdf ? 'Map: the resort’s own trail map, via skimap.org' : 'Map: skiresort.com',
+      credit: hd ? 'Map: the resort’s trail map, via skimap.org' : 'Map: skiresort.com',
     },
   };
 }
