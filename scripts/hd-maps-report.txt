@@ -1,4 +1,4 @@
-les-3-vallees-val-thorens-les-menuires-meribel-courchevel: kept
+les-3-vallees-val-thorens-les-menuires-meribel-courchevel: area - "pinned maps 34989, 47834", map 34989 (9999, newest 9999) PDF https://files.skimap.org/zyfkcey5jqhxx42jkdwals3uotgv.pdf -> saved 0.8 MB
 les-portes-du-soleil-morzine-avoriaz-les-gets-chatel-morgins-champery: kept
 4-vallees-verbier-la-tzoumaz-nendaz-veysonnaz-thyon: kept
 via-lattea-sestriere-sauze-doulx-san-sicario-claviere-montgenevre: kept
@@ -9,16 +9,16 @@ skiwelt-wilder-kaiser-brixental: kept
 les-sybelles-le-corbier-la-toussuire-les-bottieres-st-sorlin-st-jean-darves: kept
 saalbach-hinterglemm-leogang-fieberbrunn-skicircus: kept
 le-grand-massif-flaine-les-carroz-morillon-samoens-sixt: kept
-serre-chevalier-briancon-chantemerle-villeneuve-la-salle-le-monetier-les-bains: area 692 "Serre Chevalier Vallée Provence-Alpes-Azur, France 36 ski ma", map 23277 (2022, newest 2022) JPG https://files.skimap.org/8cin8vvnj73vgf0993jukvcs0tqo.jpg -> saved 2.4 MB
-alpe-dhuez: kept
-ischgl-samnaun-silvretta-arena: area 630 "Silvretta Arena (Ischgl/Samnaun) Graubünden / Tyrol, Austria", map 23110 (2022, newest 2022) PDF https://files.skimap.org/e8glc2fjn84mr5i4k0vs1kxxjdsf.pdf -> saved 13.1 MB
+serre-chevalier-briancon-chantemerle-villeneuve-la-salle-le-monetier-les-bains: kept
+alpe-dhuez: area - "pinned maps 44282, 30184, 32885", map 44282 (9999, newest 9999) PDF https://files.skimap.org/xv8z2lmszjjsinff1ds9qhh8xf0t.pdf -> saved 9.2 MB
+ischgl-samnaun-silvretta-arena: kept
 arosa-lenzerheide: kept
 la-plagne-paradiski: kept
-les-2-alpes: area 732 "Les 2 Alpes (Les Deux Alpes) Rhone-Alps, France 54 ski maps", map 49449 (2026, newest 2026) JPG https://files.skimap.org/pazdq5ztipaskyf4yjg8newhjt0g.jpg -> saved 0.6 MB
+les-2-alpes: kept
 grandvalira-pas-de-la-casa-grau-roig-soldeu-el-tarter-canillo-encamp: kept
 les-arcs-peisey-vallandry-paradiski: kept
 espace-diamant-les-saisies-notre-dame-de-bellecombe-praz-sur-arly-flumet-crest-voland: kept
-kitzski-kitzbuehel-kirchberg: area 632 "KitzSki (Kitzbühel/Jochberg/Kirchberg/Mittersill) Tyrol, Aus", map 22182 (2021, newest 2021) PDF https://files.skimap.org/ehnl89yd6p46ewphq1634ie0hq60.pdf -> saved 10.7 MB
+kitzski-kitzbuehel-kirchberg: kept
 serfaus-fiss-ladis: kept
 megeve-saint-gervais: kept
 vars-risoul-la-foret-blanche: kept
@@ -29,11 +29,11 @@ baqueira-beret: kept
 le-grand-domaine-valmorel-doucy-celliers-st-francois-longchamp: kept
 galibier-thabor-valmeinier-valloire: kept
 madonna-di-campiglio-pinzolo-folgarida-marilleva: kept
-st-moritz-corviglia: area 1011 "Corviglia (St. Moritz, Engadin) Graubünden, Switzerland 21 s", map 20056 (2020, newest 2020) PDF https://files.skimap.org/ig1jjqqrm2ck3vqjcjktzo14nqa6.pdf -> saved 4.6 MB
-zillertal-arena-zell-am-ziller-gerlos-koenigsleiten-hochkrimml: area 643 "Zillertal Arena (Zell, Gerlos, Königsleiten, Hochkrimml) Tyr", map 23108 (2022, newest 2022) PDF https://files.skimap.org/in9zmjxne8fph182pb3jp3mprsao.pdf -> saved 6.8 MB
-la-molina-masella-alp2500: kept
-soelden: area 635 "Sölden Tyrol, Austria 35 ski maps", map 18107 (2020, newest 2020) JPG https://files.skimap.org/1rkbd0czlav1djdmyv3pgtaf403j.jpg -> saved 2.5 MB
+st-moritz-corviglia: kept
+zillertal-arena-zell-am-ziller-gerlos-koenigsleiten-hochkrimml: kept
+la-molina-masella-alp2500: area - "pinned maps 46796, 30829", map 46796 (9999, newest 9999) JPG https://files.skimap.org/llj40641fi6pmkjofddkl5u38vo0.jpg -> saved 0.5 MB
+soelden: kept
 espace-san-bernardo-la-rosiere-la-thuile: kept
-formigal: area 1980 "Formigal Pyrenees, Spain 17 ski maps", map 47244 (2026, newest 2026) JPG https://files.skimap.org/2x2scwgdb6hq36l4tqfnshrvtifb.jpg -> saved 3.6 MB
+formigal: kept
 mayrhofen-penken-ahorn-rastkogel-eggalm-mountopolis: kept
 silvretta-montafon: kept
