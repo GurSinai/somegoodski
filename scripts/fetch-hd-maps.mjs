@@ -1,10 +1,10 @@
 // Saves a high-resolution trail map for each resort in scripts/hd-maps.json into
-// src/assets/trailmaps-hd/<resort id>.pdf (or .jpg when the resort's map only exists as an image).
+// src/assets/trailmaps-hd/<resort id>.pdf (or .jpg/.png when a much newer map exists only as an image).
 // An entry gives a direct "url", or a "skimap" name: then the newest winter (downhill) map of the
 // best matching ski area on skimap.org, which collects resorts' official maps; "area" pins a skimap
 // ski area id. What it did goes to scripts/hd-maps-report.txt.
 // Run by .github/workflows/fetch-hd-maps.yml (resort sites can't be reached from every machine).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const MAX_MB = 45; // GitHub warns over 50 MB a file
 const MIN_IMAGE_KB = 400; // a smaller image is no sharper than the map the site already has
@@ -60,7 +60,7 @@ async function download(url) {
 const mb = (b) => `${(b.length / 1048576).toFixed(1)} MB`;
 
 for (const [id, entry] of Object.entries(list)) {
-  if (!entry.replace && (existsSync(new URL(`${id}.pdf`, dir)) || existsSync(new URL(`${id}.jpg`, dir)))) { report.push(`${id}: kept`); continue; }
+  if (!entry.replace && ['pdf', 'jpg', 'png'].some((e) => existsSync(new URL(`${id}.${e}`, dir)))) { report.push(`${id}: kept`); continue; }
   try {
     if (entry.url) {
       const buf = await download(entry.url);
@@ -71,28 +71,29 @@ for (const [id, entry] of Object.entries(list)) {
     }
     const area = entry.area ? { id: String(entry.area), name: '(pinned)' } : await skimapArea(entry.skimap);
     if (!area) { report.push(`${id}: no skimap area for "${entry.skimap}"`); continue; }
-    const maps = (await winterMaps(area.id)).slice(0, 8);
+    const maps = (await winterMaps(area.id)).slice(0, 15);
+    const newest = maps[0]?.year ?? 0;
+    // the newest PDF, unless it's much older than the newest map: then the newest large image
+    let pdf = null;
     let image = null;
-    let done = false;
     for (const m of maps) {
+      if (pdf && image) break;
       const file = await fileOf(m.id);
       if (!file) continue;
-      if (/\.pdf$/i.test(file)) {
-        const buf = await download(file);
-        if (buf.subarray(0, 4).toString() !== '%PDF' || buf.length > MAX_MB * 1048576) continue;
-        writeFileSync(new URL(`${id}.pdf`, dir), buf);
-        report.push(`${id}: area ${area.id} "${area.name.slice(0, 60)}", map ${m.id} (${m.year}) PDF ${file} -> saved ${mb(buf)}`);
-        done = true;
-        break;
+      if (!pdf && /\.pdf$/i.test(file)) pdf = { m, file };
+      else if (!image && /\.(jpe?g|png)$/i.test(file)) {
+        const head = await get(file, { method: 'HEAD' });
+        if (Number(head.headers.get('content-length') ?? 0) >= MIN_IMAGE_KB * 1024) image = { m, file };
       }
-      if (!image && /\.jpe?g$/i.test(file)) image = { m, file };
     }
-    if (done) continue;
-    if (image) {
-      const buf = await download(image.file);
-      if (buf.length >= MIN_IMAGE_KB * 1024 && buf.length <= MAX_MB * 1048576) {
-        writeFileSync(new URL(`${id}.jpg`, dir), buf);
-        report.push(`${id}: area ${area.id} "${area.name.slice(0, 60)}", no PDF; map ${image.m.id} (${image.m.year}) image ${image.file} -> saved ${mb(buf)}`);
+    const pick = pdf && (pdf.m.year >= newest - 2 || !image) ? pdf : image;
+    if (pick) {
+      const buf = await download(pick.file);
+      const ext = /\.pdf$/i.test(pick.file) ? 'pdf' : /\.png$/i.test(pick.file) ? 'png' : 'jpg';
+      if (buf.length <= MAX_MB * 1048576 && (ext !== 'pdf' || buf.subarray(0, 4).toString() === '%PDF')) {
+        for (const e of ['pdf', 'jpg', 'png']) if (e !== ext && existsSync(new URL(`${id}.${e}`, dir))) rmSync(new URL(`${id}.${e}`, dir));
+        writeFileSync(new URL(`${id}.${ext}`, dir), buf);
+        report.push(`${id}: area ${area.id} "${area.name.slice(0, 60)}", map ${pick.m.id} (${pick.m.year}, newest ${newest}) ${ext.toUpperCase()} ${pick.file} -> saved ${mb(buf)}`);
         continue;
       }
     }

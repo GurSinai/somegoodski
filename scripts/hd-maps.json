@@ -33,13 +33,15 @@
     "skimap": "Flaine"
   },
   "serre-chevalier-briancon-chantemerle-villeneuve-la-salle-le-monetier-les-bains": {
-    "skimap": "Serre Chevalier"
+    "skimap": "Serre Chevalier",
+    "replace": true
   },
   "alpe-dhuez": {
     "skimap": "Alpe d'Huez"
   },
   "ischgl-samnaun-silvretta-arena": {
-    "skimap": "Ischgl"
+    "skimap": "Ischgl",
+    "replace": true
   },
   "arosa-lenzerheide": {
     "skimap": "Lenzerheide"
@@ -48,7 +50,8 @@
     "skimap": "La Plagne"
   },
   "les-2-alpes": {
-    "skimap": "Les Deux Alpes"
+    "skimap": "Les Deux Alpes",
+    "replace": true
   },
   "grandvalira-pas-de-la-casa-grau-roig-soldeu-el-tarter-canillo-encamp": {
     "skimap": "Soldeu"
@@ -60,7 +63,8 @@
     "skimap": "Les Saisies"
   },
   "kitzski-kitzbuehel-kirchberg": {
-    "skimap": "Kitzbühel"
+    "skimap": "Kitzbühel",
+    "replace": true
   },
   "serfaus-fiss-ladis": {
     "skimap": "Serfaus"
@@ -93,22 +97,26 @@
     "skimap": "Madonna di Campiglio"
   },
   "st-moritz-corviglia": {
-    "skimap": "Corviglia"
+    "skimap": "Corviglia",
+    "replace": true
   },
   "zillertal-arena-zell-am-ziller-gerlos-koenigsleiten-hochkrimml": {
-    "skimap": "Zillertal Arena"
+    "skimap": "Zillertal Arena",
+    "replace": true
   },
   "la-molina-masella-alp2500": {
     "skimap": "La Molina"
   },
   "soelden": {
-    "skimap": "Sölden"
+    "skimap": "Sölden",
+    "replace": true
   },
   "espace-san-bernardo-la-rosiere-la-thuile": {
     "skimap": "La Rosière"
   },
   "formigal": {
-    "skimap": "Formigal"
+    "skimap": "Formigal",
+    "replace": true
   },
   "mayrhofen-penken-ahorn-rastkogel-eggalm-mountopolis": {
     "skimap": "Mayrhofen"

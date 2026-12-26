@@ -2,7 +2,7 @@
 const MAPS = import.meta.glob('../assets/trailmaps/*.jpg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 // High-resolution trail maps saved by scripts/fetch-hd-maps.mjs (a PDF, or a large image where the
 // resort has no PDF), for the last page of the vacation PDFs.
-const HD_MAPS = import.meta.glob('../assets/trailmaps-hd/*.{pdf,jpg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const HD_MAPS = import.meta.glob('../assets/trailmaps-hd/*.{pdf,jpg,png}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
 /** The saved trail map of an indexed resort, if there is one. */
 export const trailMapUrl = (indexSlug?: string): string | undefined => (indexSlug ? MAPS[`../assets/trailmaps/${indexSlug}.jpg`] : undefined);
@@ -11,6 +11,6 @@ export const trailMapUrl = (indexSlug?: string): string | undefined => (indexSlu
 export function hdTrailMap(indexSlug?: string): { pdf?: string; image?: string } | undefined {
   if (!indexSlug) return undefined;
   const pdf = HD_MAPS[`../assets/trailmaps-hd/${indexSlug}.pdf`];
-  const image = HD_MAPS[`../assets/trailmaps-hd/${indexSlug}.jpg`];
+  const image = HD_MAPS[`../assets/trailmaps-hd/${indexSlug}.jpg`] ?? HD_MAPS[`../assets/trailmaps-hd/${indexSlug}.png`];
   return pdf || image ? { pdf, image } : undefined;
 }
