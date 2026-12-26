@@ -8,7 +8,7 @@ import { storeSheet } from '../lib/stores';
 import { cx, money, moneyRange } from '../lib/util';
 import type { Airport, FlightOption, HotelOption, Leg, LessonOffer, PricedTrip, RentalShop, Resort, ResortAirport, TransferOption, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
-import { shownPrice } from '../lib/lessons';
+import { lessonTotalNote, shownPrice } from '../lib/lessons';
 import { lessonDaysLabel, lessonFacts, lessonTitle } from './LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport } from './PdfExport';
 import { Block, Dim, DocHeader, DocSheet, type Col, type Row } from './PdfTemplate';
@@ -485,7 +485,10 @@ function LessonsBlock({ data, lessons }: { data: SectionData; lessons: StoreLess
             const each = shownPrice(l, riders.length);
             return {
               key: `${s.id}-${l.id}`,
-              cells: [<><span className="font-semibold">{lessonTitle(l)}</span><Dim> · {[lessonDaysLabel(l), lessonFacts(l)].filter(Boolean).join(' · ')}</Dim></>, <>{s.name}<StoreLinks shop={s} className="block" /></>, riders.map((id) => data.friends.find((f) => f.id === id)?.name).filter(Boolean).join(', ') || '–', each === null ? 'on request' : `${l.priceType === 'from' ? 'from ' : ''}${m(each)}${l.type === 'private' && !riders.length ? ' whole lesson' : ''}${l.per !== 'course' && !l.dates.length ? ' / day' : ''}`],
+              cells: [<><span className="font-semibold">{lessonTitle(l)}</span><Dim> · {[lessonDaysLabel(l), lessonFacts(l)].filter(Boolean).join(' · ')}</Dim></>, <>{s.name}<StoreLinks shop={s} className="block" /></>, riders.map((id) => data.friends.find((f) => f.id === id)?.name).filter(Boolean).join(', ') || '–', each === null ? 'on request' : <>
+                {`${l.priceType === 'from' ? 'from ' : ''}${m(each)}${l.type === 'private' && !riders.length ? ' whole lesson' : ''}${l.per !== 'course' && !l.dates.length ? ' / day' : ''}`}
+                {riders.length > 1 && <span className="block text-[9.5px] font-normal text-slate-400">{lessonTotalNote(l, riders.length, m)}</span>}
+              </>],
             };
           })} />
   );

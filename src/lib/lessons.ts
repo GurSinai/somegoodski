@@ -34,6 +34,20 @@ export const LENGTHS: { value: string; label: string; from: number; to: number }
 export const shownPrice = (l: LessonOffer, riders: number, people = 0): number | null =>
   l.priceType === 'request' ? null : lessonEach(l, riders || people || 1) * (l.per === 'course' ? 1 : Math.max(1, l.dates.length));
 
+/** What a whole lesson costs everyone together (all its days, or the course). Null = on request. */
+export const lessonTotal = (l: LessonOffer, riders: number): number | null => {
+  const each = shownPrice(l, riders);
+  return each === null ? null : each * Math.max(1, riders);
+};
+
+/** The small print under a lesson's price: what the lesson costs in total, and how it's split. */
+export function lessonTotalNote(l: LessonOffer, riders: number, m: (n: number) => string): string {
+  const total = lessonTotal(l, riders);
+  if (total === null) return 'price on request';
+  const days = l.per === 'course' ? ' for the course' : l.dates.length > 1 ? ` for ${l.dates.length} days` : l.dates.length ? '' : ' a day';
+  return `${l.priceType === 'from' ? 'from ' : ''}${m(total)} in total${days}${riders > 1 ? `, split ${riders} ways` : ''}`;
+}
+
 /**
  * The lessons that match the filters. A length or price filter drops lessons that don't state one;
  * lessons with no days picked yet, or no limit on people, could still fit and stay.

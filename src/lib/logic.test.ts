@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newFriend } from '../store/useStore';
-import type { GearPiece, PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
+import type { GearPiece, LessonOffer, PricedTrip, RentalShop, TransferOption, WinterFriend } from '../types';
 import { bestWindows, freeForRange } from './availability';
 import { buildCombos, cheaperLeftOut, comboTransferCost, comparedStores, gasPerVehicle, gearKeys, hotelPerPerson, itemOffers, itemPrice, lessonMax, lessonShare, missingFrom, needsStore, quoteFor, shopQuote, splitQuote, transferPairs, transferPerPerson } from './combinations';
 import { daysBetween } from './dates';
@@ -8,7 +8,7 @@ import { convertTrip, makeConverter } from './fx';
 import { findStores, storeSheet } from './stores';
 import { mapsUrl } from './util';
 import { homeTown, lessonTown, sameTown, townKey, tripTowns } from './towns';
-import { copyLesson, filterLessons, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
+import { copyLesson, filterLessons, lessonTotal, lessonTotalNote, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
 
 const friend = (id: string, days: string[], extra: Partial<WinterFriend> = {}): WinterFriend => ({ ...newFriend(0, { id, name: id }), availability: days, budget: 0, ...extra });
 
@@ -568,5 +568,20 @@ describe('towns', () => {
     const shop = { id: 's', town: 'Tignes', lessons: [{ id: 'l1' }, { id: 'l2', town: 'Val Claret' }] } as unknown as RentalShop;
     expect(shop.lessons.map((l) => lessonTown(l, shop))).toEqual(['Tignes', 'Val Claret']);
     expect(tripTowns({ hotels: [{ town: 'tignes' }] as PricedTrip['hotels'], shops: [shop] })).toEqual(['tignes', 'Val Claret']);
+  });
+});
+
+describe('lesson totals in the PDFs', () => {
+  const m = (n: number) => `€${n}`;
+  const base: LessonOffer = { id: 'l', type: 'private', dates: ['2027-02-03', '2027-02-04'], people: 1, pricePerPerson: 0, level: null, friendIds: [], notes: '' };
+  it('gives the whole lesson’s price and how it is split', () => {
+    const course = { ...base, total: 600, per: 'course' as const };
+    expect(lessonTotal(course, 3)).toBe(600);
+    expect(lessonTotalNote(course, 3, m)).toBe('€600 in total for the course, split 3 ways');
+    const daily = { ...base, total: 300 };
+    expect(lessonTotalNote(daily, 2, m)).toBe('€600 in total for 2 days, split 2 ways');
+    const group = { ...base, type: 'group' as const, pricePerPerson: 50 };
+    expect(lessonTotal(group, 4)).toBe(400);
+    expect(lessonTotalNote({ ...daily, priceType: 'request' as const }, 2, m)).toBe('price on request');
   });
 });

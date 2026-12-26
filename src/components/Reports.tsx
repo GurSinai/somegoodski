@@ -10,7 +10,8 @@ import { PdfHotelPhotos } from './HotelPhotos';
 import { addRange, cx, isLink, linkSite, mapsUrl, money, moneyRange, range } from '../lib/util';
 import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
-import { lessonDaysLabel, lessonFacts, lessonPriceLabel, lessonTitle } from './LessonEditor';
+import { lessonDaysLabel, lessonFacts, lessonTitle } from './LessonEditor';
+import { lessonTotalNote } from '../lib/lessons';
 import { Band, Block, Dim, DocHeader, DocSheet, Dot } from './PdfTemplate';
 
 export interface ReportData {
@@ -209,7 +210,7 @@ function TravelAndStay({ d, costs, solo }: { d: ReportData; costs: FriendCost[];
 function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: boolean }) {
   const m = (n: number) => money(n, d.currency);
   const mr = (r: Range) => moneyRange(r, d.currency);
-  interface Item { key: string; color: string; item: ReactNode; price: string }
+  interface Item { key: string; color: string; item: ReactNode; price: ReactNode }
   const rows: Item[] = []; // bags and expenses, which belong to no store
   const stores = new Map<string, { name: string; total: number; riders: Set<string>; items: Item[] }>();
   const storeOf = (s: { id: string; name: string }) => {
@@ -248,19 +249,26 @@ function Extras({ d, costs, solo }: { d: ReportData; costs: FriendCost[]; solo: 
   }
   for (const [id, s] of shops) notes.push({ key: id, label: 'Rental', color: COST_COLORS.extras, parts: [<b>{s.name}</b>, s.basis, forWhom(d, s.riders, solo), <LinkOut url={s.link} />, s.map?.trim() ? <a href={mapsUrl(s.map)} className="font-semibold text-sky-600">Map ↗</a> : null], memo: s.notes });
 
-  // lessons
-  const lessons = new Map<string, { title: string; shopId: string; price: string; days: string; riders: string[]; notes: string }>();
+  // lessons: each rider's share, whose lesson it is, and what the whole lesson costs in small print
+  const lessons = new Map<string, { title: string; shopId: string; price: ReactNode; days: string; riders: string[]; notes: string }>();
   for (const c of costs) for (const l of c.lessonLines) {
-    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), shopId: l.shop.id, price: `${lessonPriceLabel(l.lesson, m, d.friends.filter((f) => l.lesson.friendIds.includes(f.id)).length || 1)}${l.lesson.type === 'private' && l.lesson.priceType !== 'request' ? ', split' : ''}`, days: [lessonDaysLabel(l.lesson), lessonFacts(l.lesson)].filter(Boolean).join(' · '), riders: [], notes: l.lesson.notes };
-    e.riders.push(c.friendId);
+    // everyone in the lesson, also in a rider's own PDF, so they see who they share it with
+    const all = l.lesson.friendIds.filter((id) => d.costs.some((x) => x.friendId === id));
+    const price = l.lesson.priceType === 'request' ? 'Price on request' : (
+      <>
+        {l.lesson.priceType === 'from' && 'from '}{m(l.amount)}{all.length > 1 && <span className="font-semibold text-slate-500"> each</span>}
+        <span className="block text-[9.5px] font-normal text-slate-400">{lessonTotalNote(l.lesson, all.length, m)}</span>
+      </>
+    );
+    const e = lessons.get(l.lesson.id) ?? { title: lessonTitle(l.lesson), shopId: l.shop.id, price, days: [lessonDaysLabel(l.lesson), lessonFacts(l.lesson)].filter(Boolean).join(' · '), riders: all, notes: l.lesson.notes };
     lessons.set(l.lesson.id, e);
     const group = storeOf(l.shop);
     group.total += l.amount;
     group.riders.add(c.friendId);
   }
   for (const [id, l] of lessons) {
-    stores.get(l.shopId)!.items.push({ key: id, color: '#f43f5e', item: <>{l.title}{stores.get(l.shopId)!.riders.size > 1 && <Dim> · {l.riders.length === 1 ? nameOf(d, l.riders[0]) : `× ${l.riders.length}`}</Dim>}</>, price: l.price });
-    notes.push({ key: id, label: 'Lesson', color: '#f43f5e', parts: [<b>{l.title}</b>, l.days, forWhom(d, l.riders, solo)], memo: l.notes });
+    stores.get(l.shopId)!.items.push({ key: id, color: '#f43f5e', item: <>{l.title}<Dim> · {l.riders.map((r) => nameOf(d, r)).join(', ')}</Dim></>, price: l.price });
+    notes.push({ key: id, label: 'Lesson', color: '#f43f5e', parts: [<b>{l.title}</b>, l.days, <Dim>for {l.riders.map((r) => nameOf(d, r)).join(', ')}</Dim>], memo: l.notes });
   }
 
   // bags, priced from the plan's flights
