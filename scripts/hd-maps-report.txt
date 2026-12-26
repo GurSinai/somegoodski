@@ -1,39 +1,39 @@
-les-3-vallees-val-thorens-les-menuires-meribel-courchevel: area 1079 "Les 3 Vallées (Val Thorens, Les Menuires, St Martin De Belle", map 34990 (2025) PDF https://files.skimap.org/2lgauwxpijlu73ejme80czpv08p5.pdf -> saved 0.6 MB
-les-portes-du-soleil-morzine-avoriaz-les-gets-chatel-morgins-champery: area 988 "Les Portes du Soleil (Morzine, Avoriaz, ​Les Gets, ​Châtel, ", map 49480 (2026) PDF https://files.skimap.org/zbtjy7lzi8euffzq1j10ckfdg3up.pdf -> saved 8.0 MB
-4-vallees-verbier-la-tzoumaz-nendaz-veysonnaz-thyon: area 989 "Les 4 Vallées (Verbier, Nendaz, Veysonnaz, Thyon, La Tzoumaz", map 40055 (2025) PDF https://files.skimap.org/0tgvpibqgunzdkhxlkdvq0a0leu7.pdf -> saved 8.5 MB
-via-lattea-sestriere-sauze-doulx-san-sicario-claviere-montgenevre: area 2096 "Via Lattea - Montgenèvre (Sestriere, Sauze d'Oulx, Sansicari", map 45162 (2026) PDF https://files.skimap.org/d6wirpb7enlra5hzqv543lvo8g2h.pdf -> saved 1.9 MB
-zermatt-breuil-cervinia-valtournenche-matterhorn: area 987 "Matterhorn (Zermatt/​Breuil-Cervinia/​Valtournenche) West Sw", map 49079 (2026) PDF https://files.skimap.org/i376fdcdiwtizpslff2zgjmscz4x.pdf -> saved 1.9 MB
-tignes-val-disere: area 790 "Tignes – Val d’Isère (formerly Espace Killy) Rhone-Alps, Fra", map 46530 (2025) PDF https://files.skimap.org/l3ptz32e7o985t0941vyllpr5nx7.pdf -> saved 19.0 MB
-st-anton-st-christoph-stuben-lech-zuers-warth-schroecken-ski-arlberg: area 627 "Ski Arlberg (St Anton, St Christoph, Stuben, Lech, ​Zürs, Wa", map 31536 (2024) PDF https://files.skimap.org/44n3ih33od0fvdhbb5zltzjuj78z.pdf -> saved 3.4 MB
-skiwelt-wilder-kaiser-brixental: area 641 "SkiWelt Wilder Kaiser - Brixental (Gosau, Scheffau, Ellmau -", map 51089 (2026) PDF https://files.skimap.org/zekm2isurxg0dp7ghi9203u5dm37.pdf -> saved 4.0 MB
-les-sybelles-le-corbier-la-toussuire-les-bottieres-st-sorlin-st-jean-darves: area 765 "Les Sybelles (Le Corbier, ​La Toussuire, Les Bottières, St C", map 49820 (2026) PDF https://files.skimap.org/jguef10mjr6qld3ilc67vtjxiez3.pdf -> saved 0.6 MB
-saalbach-hinterglemm-leogang-fieberbrunn-skicircus: area 606 "Skicircus Saalbach Hinterglemm Leogang Fieberbrunn Salzburg,", map 45958 (2026) PDF https://files.skimap.org/lwaln95oob9ct5t2tjl2947c7cq3.pdf -> saved 2.8 MB
-le-grand-massif-flaine-les-carroz-morillon-samoens-sixt: area 805 "Grand Massif (Flaine, Les Carroz, Morillon, Samoens, Sixt-Fe", map 34912 (2025) PDF https://files.skimap.org/wi9nlwtkar6sjtzfma6oueha9smu.pdf -> saved 4.2 MB
-serre-chevalier-briancon-chantemerle-villeneuve-la-salle-le-monetier-les-bains: area 692 "Serre Chevalier Vallée Provence-Alpes-Azur, France 36 ski ma", map 16821 (2019) PDF https://files.skimap.org/8bm6x04eqk8o2sq0cia29pyriylp.pdf -> saved 4.9 MB
-alpe-dhuez: area 729 "Alpe d'Huez (Grand Rousses) Rhone-Alps, France 49 ski maps", map 44281 (2025) PDF https://files.skimap.org/exv3i6arz5v9l0l17ui8mnaqx9qm.pdf -> saved 1.0 MB
-ischgl-samnaun-silvretta-arena: area 630 "Silvretta Arena (Ischgl/Samnaun) Graubünden / Tyrol, Austria", map 23110 (2022) PDF https://files.skimap.org/e8glc2fjn84mr5i4k0vs1kxxjdsf.pdf -> saved 13.1 MB
-arosa-lenzerheide: area 1010 "Arosa Lenzerheide (Valbella, Parpan, Churwalden, Lenz, Prada", map 31160 (2023) PDF https://files.skimap.org/59wctozx0ouvwb97psamypvnrqzd.pdf -> saved 3.6 MB
-la-plagne-paradiski: area 1080 "Paradiski (La Plagne, Les Arcs) Rhone-Alps, France 84 ski ma", map 36395 (2025) PDF https://files.skimap.org/czwi0c3zw899j42go73j0jw6v1u1.pdf -> saved 6.8 MB
-les-2-alpes: area 732 "Les 2 Alpes (Les Deux Alpes) Rhone-Alps, France 54 ski maps": no usable map [49450:2026 49449:2026 49448:2026 49455:2026 49456:2026 49454:2026 49453:2026 49452:2026]
-grandvalira-pas-de-la-casa-grau-roig-soldeu-el-tarter-canillo-encamp: area 1808 "Grand Valira (Pas de la Casa-Grau Roig - Soldeu - El Tarter)", map 46741 (2026) PDF https://files.skimap.org/un38bgcruuy4kgps7cp2vwcmswvb.pdf -> saved 6.6 MB
-les-arcs-peisey-vallandry-paradiski: area 1080 "Paradiski (La Plagne, Les Arcs) Rhone-Alps, France 84 ski ma", map 36395 (2025) PDF https://files.skimap.org/czwi0c3zw899j42go73j0jw6v1u1.pdf -> saved 6.8 MB
-espace-diamant-les-saisies-notre-dame-de-bellecombe-praz-sur-arly-flumet-crest-voland: area 771 "Espace Diamant (Les Saisies, Notre-Dame-de-Bellecombe, Praz ", map 51138 (2026) PDF https://files.skimap.org/v99pwxnmzpxwc6iqz0u8c0st4fk3.pdf -> saved 11.9 MB
-kitzski-kitzbuehel-kirchberg: area 632 "KitzSki (Kitzbühel/Jochberg/Kirchberg/Mittersill) Tyrol, Aus", map 22182 (2021) PDF https://files.skimap.org/ehnl89yd6p46ewphq1634ie0hq60.pdf -> saved 10.7 MB
-serfaus-fiss-ladis: area 4544 "Serfaus Fiss Ladis Tyrol, Austria 27 ski maps", map 47888 (2026) PDF https://files.skimap.org/lh2c7e3oyds6mruj1qhgaworiz6y.pdf -> saved 7.0 MB
-megeve-saint-gervais: area 821 "Megève/​Saint-Gervais (Évasion Mont-Blanc) Rhone-Alps, Franc", map 37821 (2025) PDF https://files.skimap.org/kx2shcj1lif9ckhmmebn1ldtj6j6.pdf -> saved 3.2 MB
-vars-risoul-la-foret-blanche: area 693 "Vars - Risoul Provence-Alpes-Azur, France 20 ski maps", map 30936 (2024) PDF https://files.skimap.org/pdmuq6p0qsgj05k5g7u0d4olmscu.pdf -> saved 5.4 MB
-val-gardena-groeden: area 2095 "Val Gardena / Gröden (Ortisei - Selva - Santa Cristina) Ital", map 37723 (2025) PDF https://files.skimap.org/x91ko7k8xjnrnixiglu2lnf1dsxc.pdf -> saved 1.8 MB
-espace-lumiere-pra-loup-val-dallos: area 664 "Espace Lumière (Pra Loup, Val d'Allos, La Foux) Provence-Alp", map 51106 (2026) PDF https://files.skimap.org/d7abei1lynfkybqsk5ozqrigbnp2.pdf -> saved 2.6 MB
-laax-flims-falera: area 1012 "Weisse Arena (Flims, Laax, Falera) Graubünden, Switzerland 3", map 24473 (2023) PDF https://files.skimap.org/yqthk5vx7x8mrz2s42y6s31sgg2m.pdf -> saved 5.1 MB
-baqueira-beret: area 1976 "Baqueira-Beret Pyrenees, Spain 29 ski maps", map 39234 (2025) PDF https://files.skimap.org/uhx512qx1tejgfd3a0lfdgovb90l.pdf -> saved 4.3 MB
-le-grand-domaine-valmorel-doucy-celliers-st-francois-longchamp: area 793 "Saint-François-Longchamp / Valmorel (Le Grand Domaine) Rhone", map 51142 (2026) PDF https://files.skimap.org/m3zqav2mofej9cmk9o0jcoy04hfd.pdf -> saved 1.5 MB
-galibier-thabor-valmeinier-valloire: area 791 "Galibier Thabor (Valmeinier/Valloire) Rhone-Alps, France 62 ", map 45289 (2025) PDF https://files.skimap.org/gihrjzw3c7asulpxgl1x0685p366.pdf -> saved 2.7 MB
-madonna-di-campiglio-pinzolo-folgarida-marilleva: area 2073 "Madonna di Campiglio / Folgarida-Marilleva / Pinzolo Italy 2", map 47436 (2026) PDF https://files.skimap.org/zrhtud1pv7bwc5v5jv52af9yzvpq.pdf -> saved 3.3 MB
-st-moritz-corviglia: area 1011 "Corviglia (St. Moritz, Engadin) Graubünden, Switzerland 21 s", map 20056 (2020) PDF https://files.skimap.org/ig1jjqqrm2ck3vqjcjktzo14nqa6.pdf -> saved 4.6 MB
-zillertal-arena-zell-am-ziller-gerlos-koenigsleiten-hochkrimml: area 643 "Zillertal Arena (Zell, Gerlos, Königsleiten, Hochkrimml) Tyr", map 23108 (2022) PDF https://files.skimap.org/in9zmjxne8fph182pb3jp3mprsao.pdf -> saved 6.8 MB
-la-molina-masella-alp2500: area 1974 "Alp 2500 (La Molina, Masella) Pyrenees, Spain 25 ski maps", map 31108 (2024) PDF https://files.skimap.org/hww3vq1e1to7btafts2m4hcsqjwk.pdf -> saved 11.5 MB
-soelden: area 635 "Sölden Tyrol, Austria 35 ski maps", map 2276 (2008) PDF https://files.skimap.org/5ksyl3p6ocnandx8jktkdkmetyjg.pdf -> saved 2.8 MB
-espace-san-bernardo-la-rosiere-la-thuile: area 762 "Espace San Bernardo (La Thuile, La Rosière) Rhone-Alps, Fran", map 46525 (2026) PDF https://files.skimap.org/vsvurvzl61hhvga0rzbbsp5pg5ex.pdf -> saved 4.0 MB
-formigal: area 1980 "Formigal Pyrenees, Spain 17 ski maps", map 21999 (2011) PDF https://files.skimap.org/7krcv6k9ye8g3lpg44cudcf3x5jr.pdf -> saved 2.7 MB
-mayrhofen-penken-ahorn-rastkogel-eggalm-mountopolis: area 634 "Mayrhofen (Penken, Ahorn, Finkenberg, Tux, Vorderlanersbach,", map 45421 (2025) PDF https://files.skimap.org/qc9zh9ucd7iuysx3xlohs7egto3m.pdf -> saved 3.1 MB
-silvretta-montafon: area 2709 "Silvretta Montafon (Hochjoch, Nova) Vorarlberg, Austria 17 s", map 36896 (2025) PDF https://files.skimap.org/sdfrgc1xl1sd3ovcq4ctatxy59ab.pdf -> saved 1.0 MB
+les-3-vallees-val-thorens-les-menuires-meribel-courchevel: kept
+les-portes-du-soleil-morzine-avoriaz-les-gets-chatel-morgins-champery: kept
+4-vallees-verbier-la-tzoumaz-nendaz-veysonnaz-thyon: kept
+via-lattea-sestriere-sauze-doulx-san-sicario-claviere-montgenevre: kept
+zermatt-breuil-cervinia-valtournenche-matterhorn: kept
+tignes-val-disere: kept
+st-anton-st-christoph-stuben-lech-zuers-warth-schroecken-ski-arlberg: kept
+skiwelt-wilder-kaiser-brixental: kept
+les-sybelles-le-corbier-la-toussuire-les-bottieres-st-sorlin-st-jean-darves: kept
+saalbach-hinterglemm-leogang-fieberbrunn-skicircus: kept
+le-grand-massif-flaine-les-carroz-morillon-samoens-sixt: kept
+serre-chevalier-briancon-chantemerle-villeneuve-la-salle-le-monetier-les-bains: area 692 "Serre Chevalier Vallée Provence-Alpes-Azur, France 36 ski ma", map 23277 (2022, newest 2022) JPG https://files.skimap.org/8cin8vvnj73vgf0993jukvcs0tqo.jpg -> saved 2.4 MB
+alpe-dhuez: kept
+ischgl-samnaun-silvretta-arena: area 630 "Silvretta Arena (Ischgl/Samnaun) Graubünden / Tyrol, Austria", map 23110 (2022, newest 2022) PDF https://files.skimap.org/e8glc2fjn84mr5i4k0vs1kxxjdsf.pdf -> saved 13.1 MB
+arosa-lenzerheide: kept
+la-plagne-paradiski: kept
+les-2-alpes: area 732 "Les 2 Alpes (Les Deux Alpes) Rhone-Alps, France 54 ski maps", map 49449 (2026, newest 2026) JPG https://files.skimap.org/pazdq5ztipaskyf4yjg8newhjt0g.jpg -> saved 0.6 MB
+grandvalira-pas-de-la-casa-grau-roig-soldeu-el-tarter-canillo-encamp: kept
+les-arcs-peisey-vallandry-paradiski: kept
+espace-diamant-les-saisies-notre-dame-de-bellecombe-praz-sur-arly-flumet-crest-voland: kept
+kitzski-kitzbuehel-kirchberg: area 632 "KitzSki (Kitzbühel/Jochberg/Kirchberg/Mittersill) Tyrol, Aus", map 22182 (2021, newest 2021) PDF https://files.skimap.org/ehnl89yd6p46ewphq1634ie0hq60.pdf -> saved 10.7 MB
+serfaus-fiss-ladis: kept
+megeve-saint-gervais: kept
+vars-risoul-la-foret-blanche: kept
+val-gardena-groeden: kept
+espace-lumiere-pra-loup-val-dallos: kept
+laax-flims-falera: kept
+baqueira-beret: kept
+le-grand-domaine-valmorel-doucy-celliers-st-francois-longchamp: kept
+galibier-thabor-valmeinier-valloire: kept
+madonna-di-campiglio-pinzolo-folgarida-marilleva: kept
+st-moritz-corviglia: area 1011 "Corviglia (St. Moritz, Engadin) Graubünden, Switzerland 21 s", map 20056 (2020, newest 2020) PDF https://files.skimap.org/ig1jjqqrm2ck3vqjcjktzo14nqa6.pdf -> saved 4.6 MB
+zillertal-arena-zell-am-ziller-gerlos-koenigsleiten-hochkrimml: area 643 "Zillertal Arena (Zell, Gerlos, Königsleiten, Hochkrimml) Tyr", map 23108 (2022, newest 2022) PDF https://files.skimap.org/in9zmjxne8fph182pb3jp3mprsao.pdf -> saved 6.8 MB
+la-molina-masella-alp2500: kept
+soelden: area 635 "Sölden Tyrol, Austria 35 ski maps", map 18107 (2020, newest 2020) JPG https://files.skimap.org/1rkbd0czlav1djdmyv3pgtaf403j.jpg -> saved 2.5 MB
+espace-san-bernardo-la-rosiere-la-thuile: kept
+formigal: area 1980 "Formigal Pyrenees, Spain 17 ski maps", map 47244 (2026, newest 2026) JPG https://files.skimap.org/2x2scwgdb6hq36l4tqfnshrvtifb.jpg -> saved 3.6 MB
+mayrhofen-penken-ahorn-rastkogel-eggalm-mountopolis: kept
+silvretta-montafon: kept
