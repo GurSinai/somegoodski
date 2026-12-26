@@ -1,14 +1,17 @@
 import { Fuel } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { forgetPhotos, syncHotelPhotos } from '../lib/hotelPhotos';
 import { vehiclesNeeded, withBoardPrices } from '../lib/combinations';
 import { GEAR_PRICE_GROUPS, STAY_TYPES, TRANSFER_ROUTES, TRANSFER_TYPES, transferRoute } from '../lib/labels';
 import { nightsOf } from '../lib/dates';
 import { cx, money, uid } from '../lib/util';
 import { useConverter, useStore, type OptionKind } from '../store/useStore';
 import type {
-  Currency, Expense, FlightOption, GasEstimate, Range, GearPriceKey, HotelOption, Leg, PricedTrip, RentalShop, SkiPassOption, TransferOption, WinterFriend, ISODate } from '../types';
+  Currency, Expense, FlightOption, GasEstimate, Range, GearPriceKey, HotelOption, HotelPhoto, Leg, PricedTrip, RentalShop, SkiPassOption, TransferOption, WinterFriend, ISODate } from '../types';
 import CurrencyPicker from './CurrencyPicker';
 import LessonEditor from './LessonEditor';
+import { HotelPhotosField } from './HotelPhotos';
+import TownField from './TownField';
 import { Avatar, Button, Drawer, Field, NumberInput, Segmented, Toggle } from './ui';
 
 export type { OptionKind };
@@ -110,19 +113,25 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
     </Field>
   );
 
+  // closing without saving drops the photos added meanwhile
+  const cancel = () => {
+    forgetPhotos(photosOf(draft).filter((p) => !photosOf(option).some((x) => x.id === p.id)));
+    onClose();
+  };
+
   return (
     <Drawer
       open
-      onClose={onClose}
+      onClose={cancel}
       title={`${isNew ? 'Add' : 'Edit'} ${kind === 'flights' ? (!(draft as FlightOption).airport ? 'flight' : (draft as FlightOption).direction === 'outbound' ? 'departure flight' : 'return flight') : TITLES[kind]}`}
       footer={
         <>
           {!isNew && (
-            <Button variant="danger" className="mr-auto" onClick={() => { removeOption(trip.id, kind, draft.id); onClose(); }}>
+            <Button variant="danger" className="mr-auto" onClick={() => { removeOption(trip.id, kind, draft.id); forgetPhotos(photosOf(option)); forgetPhotos(photosOf(draft)); onClose(); }}>
               Delete
             </Button>
           )}
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={cancel}>Cancel</Button>
           <Button
             variant="primary"
             disabled={!valid}
@@ -132,6 +141,9 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
               const toSave = amount && amount.max < amount.min ? { ...draft, amount: { min: amount.max, max: amount.min } } : draft;
               saveOption(trip.id, kind, toSave as never);
               updateSettings({ entryCurrency: draft.currency }); // next new price starts in the same currency
+              // photos taken off the hotel are deleted; new ones go to the account
+              forgetPhotos(photosOf(option).filter((p) => !photosOf(draft).some((x) => x.id === p.id)));
+              if (kind === 'hotels') syncHotelPhotos(trip.id);
               onClose();
             }}
           >
@@ -276,6 +288,7 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
         return (
           <>
             <Field label="Name"><input className="input" autoFocus value={h.name} onChange={(e) => set({ name: e.target.value })} placeholder="Hotel / chalet / apartment" /></Field>
+            <TownField value={h.town} onChange={(town) => set({ town })} trip={trip} hint="Stores and lessons in this town are highlighted once you select this hotel." />
             <div className="flex flex-wrap gap-x-6 gap-y-3">
               <div>
                 <span className="label">Priced</span>
@@ -319,6 +332,7 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
                 </>
               )}
             </div>
+            <HotelPhotosField photos={h.photos ?? []} onChange={(photos) => set({ photos: photos.length ? photos : undefined })} />
           </>
         );
       })()}
@@ -385,7 +399,7 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
                 ))}
               </div>
             </div>
-            <LessonEditor lessons={s.lessons} onChange={(lessons) => set({ lessons })} currency={currency} trip={trip} friends={friends} />
+            <LessonEditor lessons={s.lessons} onChange={(lessons) => set({ lessons })} currency={currency} trip={trip} friends={friends} shopTown={s.town} />
           </>
         );
       })()}
@@ -439,9 +453,12 @@ export default function OptionDrawer({ trip, kind, option, isNew, friends, onClo
 
       {'link' in draft && <Field label={kind === 'shops' ? 'Website' : 'Link'}><input className="input" value={draft.link} onChange={(e) => set({ link: e.target.value } as Partial<FlightOption>)} placeholder="https://…" /></Field>}
       {kind === 'shops' && (
-        <Field label="Location on Google Maps" hint="Paste the link from Share in Google Maps, or type the address.">
-          <input className="input" value={(draft as RentalShop).map ?? ''} onChange={(e) => set({ map: e.target.value || undefined })} placeholder="https://maps.app.goo.gl/… or an address" />
-        </Field>
+        <>
+          <TownField value={(draft as RentalShop).town} onChange={(town) => set({ town } as Partial<RentalShop>)} trip={trip} hint="Highlighted when it’s the selected hotel’s town." />
+          <Field label="Location on Google Maps" hint="Paste the link from Share in Google Maps, or type the address.">
+            <input className="input" value={(draft as RentalShop).map ?? ''} onChange={(e) => set({ map: e.target.value || undefined })} placeholder="https://maps.app.goo.gl/… or an address" />
+          </Field>
+        </>
       )}
       <Field label="Notes"><textarea className="input min-h-20" value={draft.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
     </Drawer>
@@ -574,3 +591,6 @@ function RatingInput({ value, onChange }: { value: number | null; onChange: (v: 
     </div>
   );
 }
+
+const photosOf = (o: AnyOption): HotelPhoto[] => ('photos' in o && o.photos) || [];
+

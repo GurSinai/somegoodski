@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { loadAllHotelPhotos } from './hotelPhotos';
 
 const A4_WIDTH_PX = 794; // A4 at 96 dpi
 const MARGIN_PT = 28; // top margin on pages a tall sheet continues onto
@@ -74,7 +75,8 @@ function saveBlob(blob: Blob, filename: string): string {
  * case the browser didn't save it automatically.
  */
 export async function downloadPdf(pages: ReactElement[], filename: string): Promise<SavedPdf> {
-  const [{ default: html2canvas }, { jsPDF }] = await loadLibs();
+  // hotel photos come from this device (or the account): load them first, so pages draw them in one go
+  const [[{ default: html2canvas }, { jsPDF }]] = await Promise.all([loadLibs(), loadAllHotelPhotos().catch(() => {})]);
   const host = document.createElement('div');
   host.style.cssText = `position:fixed;left:-20000px;top:0;width:${A4_WIDTH_PX}px;background:#fff;`;
   host.className = 'pdf-render'; // html2canvas draws text a little low; styles can compensate under this class

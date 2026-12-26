@@ -12,6 +12,7 @@ import { shownPrice } from '../lib/lessons';
 import { lessonDaysLabel, lessonFacts, lessonTitle } from './LessonEditor';
 import { PdfButton, PdfStatus, usePdfExport } from './PdfExport';
 import { Block, Dim, DocHeader, DocSheet, type Col, type Row } from './PdfTemplate';
+import { PdfHotelPhotos } from './HotelPhotos';
 import RentalByPerson from './RentalByPerson';
 import StoreLinks from './StoreLinks';
 import StorePriceSheet from './StorePriceSheet';
@@ -137,8 +138,9 @@ function Overview({ data, sections: picks, combo }: { data: SectionData; section
     if (t) add('transfer', 'Transfer', `${transferLabel(t.type)} from ${t.airport}`, transfers.length, m(transferCost(t, n, 2)));
   }
   if (sections.includes('hotels')) {
-    const h = cheapest(hotels, (x) => hotelPerPerson(x, n, nights));
-    if (h) add('hotel', 'Hotel', h.name || 'Hotel', hotels.length, m(hotelPerPerson(h, n, nights)));
+    const picked = hotels.find((x) => x.id === data.trip.selectedHotelId);
+    const h = picked ?? cheapest(hotels, (x) => hotelPerPerson(x, n, nights));
+    if (h) add('hotel', 'Hotel', `${h.name || 'Hotel'}${picked ? ' · selected' : ''}`, hotels.length, m(hotelPerPerson(h, n, nights)));
   }
   if (sections.includes('skiPasses')) {
     const p = cheapest(skiPasses, (x) => passPrice(x, days));
@@ -233,12 +235,15 @@ function ChosenHotels({ data, combo }: { data: SectionData; combo: Combo | null 
   const nights = nightsOf(data.trip.dates);
   const { groups, none } = byChoice((combo?.costs ?? []).map((c) => ({ id: c.friendId, pick: c.stay })));
   return (
+    <>
     <Block icon={BedDouble} color={COST_COLORS.hotel} title={groups.length > 1 ? 'Hotels' : 'Hotel'} note={`chosen · ${nights} nights`} empty={combo ? 'No hotel in the chosen combination' : NOT_CHOSEN}
       cols={[{ label: 'Stay' }, { label: 'Type' }, { label: 'To the lift' }, { label: 'Who' }, { label: 'Quoted' }, { label: 'Per person', right: true }]}
       rows={[...groups.map(({ x: h, ids }) => ({
         key: h.id,
         cells: [...hotelCells(h, m).slice(0, 3), namesOf(data, ids), hotelCells(h, m)[3], m(hotelPerPerson(h, ids.length, nights))],
       })), ...(groups.length && none.length ? [{ key: 'none', cells: [<Dim>No hotel</Dim>, '–', '–', namesOf(data, none), '–', '–'] }] : [])]} />
+    <PdfHotelPhotos hotels={groups.map((g) => g.x)} />
+    </>
   );
 }
 
@@ -399,8 +404,12 @@ function AirportsSection({ data }: { data: SectionData }) {
   );
 }
 
-const hotelCells = (h: HotelOption, m: (v: number) => string): ReactNode[] => [
-  <span className="font-semibold">{h.name || 'Hotel'}</span>,
+const hotelCells = (h: HotelOption, m: (v: number) => string, selected = false): ReactNode[] => [
+  <span>
+    <span className="font-semibold">{h.name || 'Hotel'}</span>
+    {selected && <span className="ml-1.5 rounded bg-emerald-100 px-1 py-px text-[9px] font-bold uppercase tracking-wider text-emerald-700">Selected</span>}
+    {h.town?.trim() && <span className="block text-[10px] text-slate-400">{h.town.trim()}</span>}
+  </span>,
   <>{stayLabel(h.type)}{h.rating ? <span className="text-amber-500"> {'★'.repeat(h.rating)}</span> : ''}</>,
   liftLabel(h) || '–',
   <Dim>{m(h.price)} / {h.per === 'night' ? 'night' : 'stay'}{h.pricing === 'per-room' ? `, room of ${h.roomCapacity}` : ''}</Dim>,
@@ -410,14 +419,20 @@ function HotelsSection({ data }: { data: SectionData }) {
   const m = (v: number) => money(v, data.currency);
   const n = people(data);
   const nights = nightsOf(data.trip.dates);
+  const selected = data.trip.selectedHotelId;
+  // the selected hotel first, then the rest by price
+  const rows = ranked(data.trip.hotels, (h) => hotelPerPerson(h, n, nights)).sort((a, b) => Number(b.x.id === selected) - Number(a.x.id === selected));
   return (
+    <>
     <Block icon={BedDouble} color={COST_COLORS.hotel} title="Hotels" note={`${nights} nights`}
       cols={[{ label: 'Stay' }, { label: 'Type' }, { label: 'To the lift' }, { label: 'Quoted' }, { label: 'Price', right: true }]}
-      rows={ranked(data.trip.hotels, (h) => hotelPerPerson(h, n, nights)).map(({ x: h, best }) => ({
+      rows={rows.map(({ x: h, best }) => ({
         key: h.id,
         best,
-        cells: [...hotelCells(h, m), m(hotelPerPerson(h, n, nights))],
+        cells: [...hotelCells(h, m, h.id === selected), m(hotelPerPerson(h, n, nights))],
       }))} />
+    <PdfHotelPhotos hotels={rows.map((r) => r.x)} />
+    </>
   );
 }
 

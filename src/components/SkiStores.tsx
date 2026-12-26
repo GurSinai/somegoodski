@@ -4,11 +4,12 @@ import { cheaperLeftOut, comparedStores, gearKeys, isIncluded, itemOffers, needs
 import { skiDaysOf } from '../lib/dates';
 import { askLabels, comesWith, gearLabel } from '../lib/labels';
 import { findStores, STORE_NEEDS, storeRents, type StoreNeed } from '../lib/stores';
+import { homeTown, sameTown } from '../lib/towns';
 import { cx, mapsUrl, money } from '../lib/util';
 import { useStore } from '../store/useStore';
 import type { GearPriceKey, PricedTrip, RentalShop, WinterFriend } from '../types';
 import { blankShop } from './OptionForms';
-import { Chip, LessonsSection, type EditFn } from './TripTabs';
+import { Chip, LessonsSection, TownNote, type EditFn } from './TripTabs';
 import { Avatar, Button, Segmented, ShowButton } from './ui';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -55,6 +56,7 @@ function StoreList({ trip, edit, compare }: { trip: PricedTrip; edit: EditFn; co
   const found = findStores(shops, search, needs, days);
   const filtering = needs.length > 0 || search.trim() !== '';
   const label = (need: StoreNeed) => STORE_NEEDS.find((n) => n.value === need)!.label;
+  const home = homeTown(trip);
 
   return (
     <section className="card overflow-hidden">
@@ -76,6 +78,7 @@ function StoreList({ trip, edit, compare }: { trip: PricedTrip; edit: EditFn; co
       {open && shops.length > 0 && (
         <div className="border-t border-slate-100">
           <div className="space-y-3 px-6 py-4">
+            <TownNote trip={trip} what="stores" />
             <label className="relative block max-w-md">
               <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input className="input pl-10" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or notes" aria-label="Search stores" />
@@ -102,10 +105,16 @@ function StoreList({ trip, edit, compare }: { trip: PricedTrip; edit: EditFn; co
             {found.map(({ shop: s, prices, total }) => {
               const rents = storeRents(s);
               const on = compared.includes(s);
+              const near = home ? sameTown(s.town, home.town) : null; // null: nothing to compare with
               return (
-                <li key={s.id} className="flex items-center gap-2 pr-4 transition hover:bg-slate-50/70">
+                <li key={s.id} className={cx('flex items-center gap-2 pr-4 transition hover:bg-slate-50/70', near && 'bg-emerald-50/60 shadow-[inset_3px_0_0_#10b981]', near === false && 'opacity-50 grayscale hover:opacity-90')}>
                   <button type="button" onClick={() => edit('shops', s, false)} title={`Open ${s.name}`} className="min-w-0 flex-1 py-3 pl-6 text-left">
-                    <span className="block font-semibold">{s.name}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 font-semibold">
+                      {s.name}
+                      {s.town?.trim()
+                        ? <span className={cx('inline-flex items-center gap-0.5 text-xs font-semibold', near ? 'text-emerald-700' : 'text-slate-400')}><MapPin size={11} /> {s.town.trim()}</span>
+                        : home && <span className="text-xs font-normal text-slate-400">town not set</span>}
+                    </span>
                     <span className="block text-xs text-slate-500">
                       {prices.length
                         ? prices.map((p) => (p.price ? `${label(p.need)} ${p.from ? 'from ' : ''}${m(p.price)}` : `${label(p.need)} included with other gear`)).join(' · ')

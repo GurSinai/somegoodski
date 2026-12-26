@@ -6,7 +6,7 @@ import type { AppData, Currency, GearPiece, GearTier } from '../types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-export const CURRENT_VERSION = 9;
+export const CURRENT_VERSION = 10;
 
 /** Upgrades persisted data or an imported backup from any earlier version. */
 export function migrate(data: any, version: number): AppData {
@@ -19,6 +19,7 @@ export function migrate(data: any, version: number): AppData {
   if (version < 7) d = v6ToV7(d);
   if (version < 8) d = v7ToV8(d);
   if (version < 9) d = v8ToV9(d);
+  if (version < 10) d = v9ToV10(d);
   return d as AppData;
 }
 
@@ -262,4 +263,9 @@ function v7ToV8(old: any): any {
 function v8ToV9(old: any): any {
   const dates = new Map((old.vacations ?? []).map((v: any) => [v.id, v.dates ?? null]));
   return { ...old, version: 9, trips: (old.trips ?? []).map((t: any) => ({ ...t, dates: t.dates !== undefined ? t.dates : dates.get(t.vacationId) ?? null })) };
+}
+
+/** v10: a trip can have a selected hotel (none yet); hotels, stores and lessons can have a town and hotels photos (optional). */
+function v9ToV10(old: any): any {
+  return { ...old, version: 10, trips: (old.trips ?? []).map((t: any) => ({ ...t, selectedHotelId: t.selectedHotelId ?? null })) };
 }

@@ -7,6 +7,7 @@ import { daysBetween } from './dates';
 import { convertTrip, makeConverter } from './fx';
 import { findStores, storeSheet } from './stores';
 import { mapsUrl } from './util';
+import { homeTown, lessonTown, sameTown, townKey, tripTowns } from './towns';
 import { copyLesson, filterLessons, NO_FILTER, sortLessons, type ShopLesson } from './lessons';
 
 const friend = (id: string, days: string[], extra: Partial<WinterFriend> = {}): WinterFriend => ({ ...newFriend(0, { id, name: id }), availability: days, budget: 0, ...extra });
@@ -380,6 +381,15 @@ describe('cost math', () => {
     expect(same).toMatchObject({ transferBack: null }); expect(same.costs[0].transfer).toBe(100); // GVA both ways
   });
 
+  it('combines only the selected hotel once the group picked one', () => {
+    const h2 = { ...trip.hotels[0], id: 'h2', name: 'Other' };
+    const two = { ...trip, hotels: [...trip.hotels, h2] };
+    expect(buildCombos(two, riders).map((c) => c.hotel?.id)).toEqual(['h1', 'h2', 'h1', 'h2']);
+    expect(buildCombos({ ...two, selectedHotelId: 'h2' }, riders).map((c) => c.id)).toEqual(['o1|r1|t1|h2', 'o2|r1|t2|h2|t1']);
+    // a selected hotel that was deleted: back to every hotel
+    expect(buildCombos({ ...two, selectedHotelId: 'gone' }, riders)).toHaveLength(4);
+  });
+
   it('marks combos without transfers or hotels as incomplete', () => {
     const bare: PricedTrip = {
       ...trip, attendeeIds: ['c'], flights: [trip.flights[0]], transfers: [], hotels: [], skiPasses: [], shops: [], expenses: [],
@@ -535,5 +545,28 @@ describe('store location', () => {
     expect(mapsUrl('https://maps.app.goo.gl/abc')).toBe('https://maps.app.goo.gl/abc');
     expect(mapsUrl('Killy Sport https://maps.app.goo.gl/abc')).toBe('https://maps.app.goo.gl/abc');
     expect(mapsUrl(' 26 Place des Dolomites, Val & Co ')).toBe('https://www.google.com/maps/search/?api=1&query=26%20Place%20des%20Dolomites%2C%20Val%20%26%20Co');
+  });
+});
+
+describe('towns', () => {
+  it('matches towns however they are typed', () => {
+    expect(townKey("  Val-d'Isère ")).toBe('val d isere');
+    expect(sameTown("Val d'Isère", 'val d isere')).toBe(true);
+    expect(sameTown('Tignes le Lac', 'Tignes')).toBe(false);
+    expect(sameTown('', '')).toBe(false); // no town is never a match
+  });
+
+  it('measures against the selected hotel, else the chosen combination’s', () => {
+    const hotels = [{ id: 'h1', name: 'A', town: 'Tignes' }, { id: 'h2', name: 'B', town: "Val d'Isère" }, { id: 'h3', name: 'C' }] as PricedTrip['hotels'];
+    expect(homeTown({ hotels, selectedHotelId: 'h2', selectedComboId: 'o|r|t|h1' })?.town).toBe("Val d'Isère");
+    expect(homeTown({ hotels, selectedHotelId: null, selectedComboId: 'o|r|t|h1' })?.town).toBe('Tignes');
+    expect(homeTown({ hotels, selectedHotelId: 'h3', selectedComboId: null })).toBeNull(); // no town on it
+    expect(homeTown({ hotels, selectedHotelId: null, selectedComboId: null })).toBeNull();
+  });
+
+  it('places lessons in their store’s town unless they meet elsewhere, and suggests each town once', () => {
+    const shop = { id: 's', town: 'Tignes', lessons: [{ id: 'l1' }, { id: 'l2', town: 'Val Claret' }] } as unknown as RentalShop;
+    expect(shop.lessons.map((l) => lessonTown(l, shop))).toEqual(['Tignes', 'Val Claret']);
+    expect(tripTowns({ hotels: [{ town: 'tignes' }] as PricedTrip['hotels'], shops: [shop] })).toEqual(['tignes', 'Val Claret']);
   });
 });

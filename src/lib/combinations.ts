@@ -390,6 +390,9 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
   const skiDays = skiDaysOf(trip.dates);
   const days = vacationDaysOf(trip);
 
+  // once the group has selected a hotel, it's the only one combined (riders can still pick another)
+  const selectedHotel = trip.hotels.find((h) => h.id === trip.selectedHotelId);
+  const hotels = selectedHotel ? [selectedHotel] : trip.hotels;
   const outs = trip.flights.filter((f) => f.direction === 'outbound');
   const rets = trip.flights.filter((f) => f.direction === 'return');
   if (!outs.length && !rets.length) return [];
@@ -423,7 +426,7 @@ export function buildCombos(trip: PricedTrip, friends: WinterFriend[]): Combo[] 
       const airport = (outbound ?? ret)!.airport;
       const leaveAirport = ret?.airport ?? airport;
       for (const [transfer, transferBack] of transferPairs(trip.transfers, airport, leaveAirport)) {
-        for (const hotel of trip.hotels.length ? trip.hotels : [null]) {
+        for (const hotel of hotels.length ? hotels : [null]) {
           const legs = new Map(going.map((f) => [f.id, {
             outbound: legFlight(trip, f.id, 'outbound', outbound),
             return: legFlight(trip, f.id, 'return', ret),

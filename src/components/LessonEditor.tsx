@@ -7,6 +7,7 @@ import { SKILLS } from '../lib/labels';
 import { copyLesson } from '../lib/lessons';
 import { cx, money, uid } from '../lib/util';
 import type { Currency, LessonOffer, LessonTier, LessonType, PricedTrip, WinterFriend } from '../types';
+import TownField from './TownField';
 import { Avatar, Badge, Button, Field, NumberInput, Segmented, Toggle } from './ui';
 
 const blankLesson = (type: LessonType): LessonOffer => ({
@@ -42,7 +43,8 @@ export const lessonDaysLabel = (l: LessonOffer) =>
   l.dates.length ? `${l.dates.length} day${l.dates.length > 1 ? 's' : ''}: ${l.dates.map((d) => format(fromISO(d), 'EEE d')).join(', ')}` : 'No days picked';
 
 /** The lessons a ski store offers, edited inside the store form. Prices are in the store's currency. */
-export default function LessonEditor({ lessons, onChange, currency, trip, friends }: {
+export default function LessonEditor({ lessons, onChange, currency, trip, friends, shopTown }: {
+  shopTown?: string; // where the store is: a lesson's own town defaults to it
   lessons: LessonOffer[];
   onChange: (lessons: LessonOffer[]) => void;
   currency: Currency;
@@ -94,12 +96,13 @@ export default function LessonEditor({ lessons, onChange, currency, trip, friend
         )}
       </div>
 
-      {editing && <LessonForm lesson={editing} isNew={!lessons.some((x) => x.id === editing.id)} currency={currency} trip={trip} friends={friends} onSave={save} onCancel={() => setEditing(null)} />}
+      {editing && <LessonForm lesson={editing} isNew={!lessons.some((x) => x.id === editing.id)} currency={currency} trip={trip} friends={friends} shopTown={shopTown} onSave={save} onCancel={() => setEditing(null)} />}
     </div>
   );
 }
 
-function LessonForm({ lesson, isNew, currency, trip, friends, onSave, onCancel }: {
+function LessonForm({ lesson, isNew, currency, trip, friends, shopTown, onSave, onCancel }: {
+  shopTown?: string;
   lesson: LessonOffer;
   isNew: boolean;
   currency: Currency;
@@ -159,6 +162,10 @@ function LessonForm({ lesson, isNew, currency, trip, friends, onSave, onCancel }
           <NumberInput value={l.maxPeople ?? 0} onChange={(maxPeople) => set({ maxPeople: maxPeople || undefined })} min={0} placeholder={max ? String(max) : 'No limit'} />
         </Field>
       </div>
+
+      <TownField label="Town (if not the store’s)" value={l.town} onChange={(town) => set({ town })} trip={trip}
+        placeholder={shopTown?.trim() ? `${shopTown.trim()}, like the store` : 'Same as the store'}
+        hint="Where the lesson meets, when the school teaches in another town than this store." />
 
       <div className="space-y-3 rounded-xl bg-slate-50/80 p-3">
         <div className="flex flex-wrap gap-x-4 gap-y-2">

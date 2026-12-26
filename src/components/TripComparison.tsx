@@ -82,13 +82,14 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
   const m = (n: number) => money(n, currency);
   const mr = (r: { min: number; max: number }) => moneyRange(r, currency);
   const all = useMemo(() => buildCombos(trip, friends), [trip, friends]);
+  const selectedHotel = trip.hotels.find((h) => h.id === trip.selectedHotelId); // the only hotel combined
   const drive = (iata: string) => resort?.airports.find((a) => a.iata === iata)?.driveTimeMin ?? 0;
 
   const combos = useMemo(() => {
     const list = all
       .filter((c) => (!airport || c.airport === airport) && (!leaveAirport || c.leaveAirport === leaveAirport))
       .filter((c) => (!fixed.outbound || c.outbound?.id === fixed.outbound) && (!fixed.ret || c.ret?.id === fixed.ret)
-        && (!fixed.transfer || c.transfer?.id === fixed.transfer || c.transferBack?.id === fixed.transfer) && (!fixed.hotel || c.hotel?.id === fixed.hotel))
+        && (!fixed.transfer || c.transfer?.id === fixed.transfer || c.transferBack?.id === fixed.transfer) && (!fixed.hotel || !!trip.selectedHotelId || c.hotel?.id === fixed.hotel))
       .filter((c) => !maxPP || c.perPerson.min <= maxPP)
       .filter((c) => !stayType || c.hotel?.type === stayType)
       .filter((c) => !skiInOut || c.hotel?.skiInOut)
@@ -177,7 +178,9 @@ export default function TripComparison({ trip, vacation, friends, onSummary }: {
           {legSelect('outbound')}
           {legSelect('ret')}
           {fixSelect('transfer', '🚐 Transfer', trip.transfers.map((t) => ({ id: t.id, text: [transferLabel(t.type), t.provider, transferRoute(t)].filter(Boolean).join(' · ') })))}
-          {fixSelect('hotel', '🏨 Hotel', trip.hotels.map((h) => ({ id: h.id, text: h.name || 'Hotel' })))}
+          {selectedHotel
+            ? <div className="flex items-center rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800" title="Unselect it on the Hotels tab to compare every hotel again">🏨 {selectedHotel.name || 'Hotel'} · selected</div>
+            : fixSelect('hotel', '🏨 Hotel', trip.hotels.map((h) => ({ id: h.id, text: h.name || 'Hotel' })))}
         </div>
         <div className="flex flex-wrap items-center gap-3">
         <select className="input w-auto py-1.5" value={stayType} onChange={(e) => setStayType(e.target.value)}>

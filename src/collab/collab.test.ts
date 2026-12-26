@@ -97,6 +97,27 @@ describe('people in a vacation', () => {
     expect(useStore.getState().friends.some((f) => f.id === 'ben')).toBe(true); // removing keeps the profile
   });
 
+  it('selects a hotel, moving the chosen combination to it, and forgets it when the hotel goes', () => {
+    const d = gurData();
+    d.trips[0] = { ...d.trips[0], hotels: [...d.trips[0].hotels, { ...d.trips[0].hotels[0], id: 'h2' }], selectedComboId: 'o1|r1|t1|h1' };
+    useStore.setState(d);
+    useStore.getState().selectHotel('t1', 'h2');
+    expect(useStore.getState().trips[0]).toMatchObject({ selectedHotelId: 'h2', selectedComboId: 'o1|r1|t1|h2' });
+    useStore.getState().selectHotel('t1', null);
+    expect(useStore.getState().trips[0]).toMatchObject({ selectedHotelId: null, selectedComboId: 'o1|r1|t1|h2' });
+    useStore.getState().selectHotel('t1', 'h1');
+    useStore.getState().removeOption('t1', 'hotels', 'h1');
+    expect(useStore.getState().trips[0]).toMatchObject({ selectedHotelId: null, selectedComboId: null });
+  });
+
+  it('migrates v9 data: no hotel selected yet', () => {
+    const d = gurData() as unknown as { trips: { selectedHotelId?: unknown }[] };
+    delete d.trips[0].selectedHotelId;
+    const m = migrate({ ...d, version: 9 }, 9);
+    expect(m.version).toBe(10);
+    expect(m.trips[0].selectedHotelId).toBeNull();
+  });
+
   it('migrates v7 data by giving vacations an empty guest list', () => {
     const d = gurData() as unknown as { vacations: { guests?: unknown }[] };
     delete d.vacations[0].guests;

@@ -6,6 +6,7 @@ import type { Combo, FriendCost } from '../lib/combinations';
 import { flightWhen, formatRange, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { gearLabel, liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
 import { trailMapUrl } from '../lib/trailMaps';
+import { PdfHotelPhotos } from './HotelPhotos';
 import { addRange, cx, isLink, linkSite, mapsUrl, money, moneyRange, range } from '../lib/util';
 import type { Airport, DateRange, FlightOption, Range, Resort, Vacation, WinterFriend } from '../types';
 import { COST_COLORS } from './CostBar';
@@ -165,7 +166,7 @@ function TravelAndStay({ d, costs, solo }: { d: ReportData; costs: FriendCost[];
     notes.push({
       key: h.id, label: 'Hotel', color: COST_COLORS.hotel,
       parts: [
-        <b>{h.name || 'Hotel'}</b>, `${stayLabel(h.type)}${h.rating ? ` ${'★'.repeat(h.rating)}` : ''}`, liftLabel(h),
+        <b>{h.name || 'Hotel'}</b>, h.town?.trim(), `${stayLabel(h.type)}${h.rating ? ` ${'★'.repeat(h.rating)}` : ''}`, liftLabel(h),
         `${m(h.price)} per ${h.per === 'night' ? 'night' : 'stay'}${h.pricing === 'per-room' ? `, room of ${h.roomCapacity}` : ' per person'}`,
         stays.size > 1 ? forWhom(d, riders, solo) : '', <LinkOut url={h.link} />,
       ],
@@ -457,6 +458,7 @@ export function ReportSections({ d, riderId, summary, perPerson }: { d: ReportDa
       {d.dates && <Calendar dates={d.dates} />}
       {summary ?? <PlannerSummary d={d} />}
       <TravelAndStay d={d} costs={costs} solo={solo} />
+      <PdfHotelPhotos hotels={[...new Map(costs.flatMap((x) => (x.stay ? [[x.stay.id, x.stay] as const] : []))).values()]} />
       <Extras d={d} costs={costs} solo={solo} />
       {solo && c ? (
         <Block icon={Wallet} color="#0ea5e9" title="Your costs"

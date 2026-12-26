@@ -1,9 +1,13 @@
 import { format } from 'date-fns';
-import { ArrowDownNarrowWide, ArrowDownWideNarrow, CalendarDays, Copy, ExternalLink, GraduationCap, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { ArrowDownNarrowWide, ArrowDownWideNarrow, CalendarDays, Check, Copy, ExternalLink, GraduationCap, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useCollab } from '../collab/useCollab';
+import { syncHotelPhotos } from '../lib/hotelPhotos';
+import { HotelCardPhotos } from './HotelPhotos';
 import { expenseShare, gasPerVehicle, lessonMax, lessonRiders, hotelPerPerson, passFor, passPrice, transferCost, vacationDaysOf, vehiclesNeeded } from '../lib/combinations';
 import { daysBetween, flightWhen, fromISO, nightsOf, skiDaysOf } from '../lib/dates';
 import { liftLabel, stayLabel, transferLabel, transferRoute } from '../lib/labels';
+import { homeTown, lessonTown, sameTown } from '../lib/towns';
 import { copyLesson, filterLessons, LENGTHS, NO_FILTER, shownPrice, sortLessons, type LessonFilter, type LessonSort } from '../lib/lessons';
 import { cx, money, moneyRange } from '../lib/util';
 import { useResort, useStore } from '../store/useStore';
@@ -193,17 +197,40 @@ export function HotelsTab({ trip, friends, edit }: TabProps) {
   const currency = useStore((s) => s.settings.currency);
   const ec = useStore((s) => s.settings.entryCurrency);
   const setHotelChoice = useStore((s) => s.setHotelChoice);
+  const selectHotel = useStore((s) => s.selectHotel);
+  const user = useCollab((s) => s.user?.uid);
   const m = (n: number) => money(n, currency);
   const people = Math.max(1, trip.attendeeIds.length);
   const nights = nightsOf(trip.dates);
   const picks = trip.hotelChoice ?? {};
+  const selected = trip.hotels.find((h) => h.id === trip.selectedHotelId);
+  // photos added while signed out (or on a slow connection) go to the account once they can
+  const unsynced = trip.hotels.some((h) => h.photos?.some((p) => !p.pieces));
+  useEffect(() => { if (user && unsynced) syncHotelPhotos(trip.id); }, [user, unsynced, trip.id]);
+  // the selected hotel first
+  const hotels = selected ? [selected, ...trip.hotels.filter((h) => h !== selected)] : trip.hotels;
   return (
     <div className="space-y-8">
+    {trip.hotels.length > 1 && (
+      <p className={cx('rounded-2xl px-4 py-2.5 text-xs', selected ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-50 text-slate-500')}>
+        {selected
+          ? <>You selected <b>{selected.name || 'a hotel'}</b>: the Trip comparison only uses it now. The others stay here, so you can switch back any time.</>
+          : 'Decided where to stay? Select that hotel, and the Trip comparison will only use it.'}
+      </p>
+    )}
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {trip.hotels.map((h) => (
-        <OptionCard key={h.id} origin={h.currency} onClick={() => edit('hotels', h, false)} link={h.link} notes={h.notes}
+      {hotels.map((h) => {
+        const isSelected = h.id === trip.selectedHotelId;
+        return (
+        <div key={h.id} className="flex flex-col">
+        <OptionCard origin={h.currency} onClick={() => edit('hotels', h, false)} link={h.link} notes={h.notes}
+          className={cx('flex-1 rounded-b-none', selected && !isSelected && 'opacity-60 hover:opacity-100')}
+          selected={isSelected}
+          media={<HotelCardPhotos photos={h.photos ?? []} />}
           title={h.name || 'Unnamed hotel'}
           tags={<>
+            {isSelected && <Badge color="green"><Check size={11} /> Selected</Badge>}
+            {h.town?.trim() && <Badge><MapPin size={11} /> {h.town.trim()}</Badge>}
             <Badge color="violet">{stayLabel(h.type)}</Badge>
             {h.rating ? <Badge color="amber">{'★'.repeat(h.rating)}</Badge> : null}
             {h.skiInOut ? <Badge color="green">Ski-in/out</Badge> : liftLabel(h) ? <Badge>{h.walkable ? '🚶' : '🚗'} {liftLabel(h)}</Badge> : null}
@@ -212,7 +239,14 @@ export function HotelsTab({ trip, friends, edit }: TabProps) {
           unit="total per person"
           priceSub={`${m(h.price)} ${h.per === 'stay' ? 'for the stay' : 'per night'} ${h.pricing === 'per-room' ? `per room (${h.roomCapacity} ppl)` : 'per person'}${h.per === 'night' ? ` × ${nights} nights` : ''}`}
         />
-      ))}
+        <button type="button" onClick={() => selectHotel(trip.id, isSelected ? null : h.id)}
+          className={cx('flex items-center justify-center gap-1.5 rounded-b-3xl border border-t-0 px-3 py-2 text-xs font-bold transition',
+            isSelected ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'border-slate-100 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800')}>
+          {isSelected ? <><X size={13} /> Unselect</> : <><Check size={13} /> Select this hotel</>}
+        </button>
+        </div>
+        );
+      })}
       <AddTile onClick={() => edit('hotels', blankHotel(ec), true)} label="Add hotel" />
     </div>
 
@@ -220,7 +254,7 @@ export function HotelsTab({ trip, friends, edit }: TabProps) {
       <section className="card p-6">
         <h3 className="text-lg font-bold">Who stays where</h3>
         <p className="mb-4 text-sm text-slate-500">
-          By default everyone stays at the group’s hotel, which the Trip comparison varies. Splitting the group between two places to save money? Pick a hotel for some riders: per-room prices are split between whoever stays there.
+          By default everyone stays at the group’s hotel: the selected one, or the one the Trip comparison picks. Splitting the group between two places to save money? Pick a hotel for some riders: per-room prices are split between whoever stays there.
         </p>
         <div className="space-y-2">
           {friends.map((f) => {
@@ -321,6 +355,7 @@ export function LessonsSection({ trip, friends }: Omit<TabProps, 'edit'>) {
   const [descending, setDescending] = useState(false);
   const [open, setOpen] = useState(lessons.length <= 4); // a long list starts with only the lessons someone is in
   const set = (patch: Partial<LessonFilter>) => setFilter((x) => ({ ...x, ...patch }));
+  const home = homeTown(trip);
   const ridersOf = (l: LessonOffer) => lessonRiders(l, trip.attendeeIds).length;
   const [placing, setPlacing] = useState(''); // the lesson whose days are being picked
   const matching = new Set(filterLessons(lessons, filter, ridersOf));
@@ -365,6 +400,7 @@ export function LessonsSection({ trip, friends }: Omit<TabProps, 'edit'>) {
         </div>
         {lessons.length > 4 && <ShowButton open={open} onClick={() => setOpen(!open)}>{open ? 'Hide lessons' : 'Show lessons'}</ShowButton>}
       </div>
+      {open && <div className="mt-3"><TownNote trip={trip} what="lessons" /></div>}
       {open && <p className="mb-4 mt-3 text-sm text-slate-500">Tap riders to assign them. A private lesson’s full price is split between the riders sharing it. To take the same lesson more than once, duplicate it and pick other days.</p>}
         {open && lessons.length > 1 && (
           <div className="mb-4 rounded-2xl bg-slate-50/80 p-3">
@@ -424,12 +460,18 @@ export function LessonsSection({ trip, friends }: Omit<TabProps, 'edit'>) {
               lesson.type === 'group' ? 'per rider' : riders.length ? (riders.length > 1 ? `each, ${riders.length} sharing` : 'for 1 rider') : sharing > 1 ? `each, if ${sharing} share` : 'whole lesson, nobody yet',
               lesson.per === 'course' ? 'whole course' : lesson.dates.length > 1 ? `${lesson.dates.length} days` : lesson.dates.length ? '' : 'per day',
             ].filter(Boolean).join(' · ');
+            const near = home ? sameTown(lessonTown(lesson, shop), home.town) : null; // null: nothing to compare with
             return (
-              <div key={lesson.id} className={cx('rounded-2xl border p-4', placing === lesson.id ? 'border-sky-300 ring-2 ring-sky-100' : 'border-slate-100')}>
+              <div key={lesson.id} className={cx('rounded-2xl border p-4 transition', placing === lesson.id ? 'border-sky-300 ring-2 ring-sky-100' : near ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-100',
+                near === false && placing !== lesson.id && 'opacity-50 grayscale hover:opacity-90 hover:grayscale-0')}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-1.5 font-bold"><GraduationCap size={15} className="text-amber-500" /> {lessonTitle(lesson)}</div>
-                    <div className="text-xs text-slate-500">{shop.name} · {lessonDaysLabel(lesson)}</div>
+                    <div className="text-xs text-slate-500">
+                      {shop.name}
+                      {lessonTown(lesson, shop) && <span className={cx('font-semibold', near && 'text-emerald-700')}> · <MapPin size={10} className="inline" /> {lessonTown(lesson, shop)}</span>}
+                      {' · '}{lessonDaysLabel(lesson)}
+                    </div>
                     {facts && <div className="text-xs text-slate-500">{facts}</div>}
                     {tiers && <div className="text-xs text-slate-500">{tiers}</div>}
                   </div>
@@ -534,14 +576,18 @@ export function Chip({ active, onClick, children }: { active: boolean; onClick: 
   );
 }
 
-export function OptionCard({ title, tags, detail, price, unit, priceSub, link, notes, origin, onClick }: {
+export function OptionCard({ title, tags, detail, price, unit, priceSub, link, notes, origin, onClick, media, selected, className }: {
   title: string; tags?: ReactNode; detail?: string; price: string; unit?: string; priceSub: string; link?: string; notes?: string;
   origin?: Currency; // currency the prices were entered in; flagged when it differs from the display currency
   onClick: () => void;
+  media?: ReactNode; // photos above the title
+  selected?: boolean; // the option the group decided on
+  className?: string;
 }) {
   const display = useStore((s) => s.settings.currency);
   return (
-    <button onClick={onClick} className="card group flex w-full flex-col p-5 text-left transition hover:-translate-y-0.5 hover:shadow-lift">
+    <button onClick={onClick} className={cx('card group flex w-full flex-col p-5 text-left transition hover:-translate-y-0.5 hover:shadow-lift', selected && 'ring-2 ring-emerald-400', className)}>
+      {media}
       <div className="flex items-start justify-between gap-2">
         <div className="text-base font-bold">{title}</div>
         <span className="flex shrink-0 items-center gap-1.5">
@@ -584,3 +630,21 @@ export function AddTile({ onClick, label, compact }: { onClick: () => void; labe
   );
 }
 
+
+/** Says which town stores and lessons are highlighted for, or how to get the highlighting. */
+export function TownNote({ trip, what }: { trip: PricedTrip; what: 'stores' | 'lessons' }) {
+  const home = homeTown(trip);
+  const chosen = trip.hotels.find((h) => h.id === (trip.selectedHotelId ?? trip.selectedComboId?.split('|')[3]));
+  return (
+    <p className={cx('flex items-start gap-1.5 rounded-xl px-3 py-2 text-xs', home ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-50 text-slate-500')}>
+      <MapPin size={13} className="mt-px shrink-0" />
+      <span>
+        {home
+          ? <>Highlighted: {what} in <b>{home.town}</b>, where {home.hotel.name || 'your hotel'} is. The rest are greyed out.</>
+          : chosen
+            ? <>Add a town to {chosen.name || 'your hotel'} on the Hotels tab to highlight the {what} in its town.</>
+            : <>Select a hotel on the Hotels tab, with its town, to highlight the {what} in that town.</>}
+      </span>
+    </p>
+  );
+}

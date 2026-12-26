@@ -221,9 +221,19 @@ export interface GasEstimate {
 
 export type StayType = 'dorm' | 'apartment' | 'hotel';
 
+/**
+ * A photo of a hotel. The image itself is kept in this browser and, when you're signed in, in your
+ * account (see lib/hotelPhotos), so the vacation data only carries its id.
+ */
+export interface HotelPhoto {
+  id: string;
+  pieces?: number; // set once it's saved to the account
+}
+
 export interface HotelOption {
   id: string;
   name: string;
+  town?: string; // where it is, e.g. "Val d'Isère": stores and lessons in the same town are highlighted
   currency: Currency;
   price: number;
   per: 'night' | 'stay'; // a nightly rate, or the total for the whole stay
@@ -236,6 +246,7 @@ export interface HotelOption {
   liftMin: number; // minutes to the lift: on foot when walkable, by car otherwise
   link: string;
   notes: string;
+  photos?: HotelPhoto[];
 }
 
 export type PriceBasis = 'whole-stay' | 'per-day'; // per-day = × ski days
@@ -286,6 +297,7 @@ export interface LessonOffer {
   time?: string; // e.g. "9:00–12:00"
   maxPeople?: number; // most riders the school takes
   level: SkillLevel | null;
+  town?: string; // where the lesson meets, when it isn't the store's town
   friendIds: string[]; // riders attending
   notes: string;
 }
@@ -302,6 +314,7 @@ export interface RentalShop {
   lessons: LessonOffer[];
   link: string; // the store's website
   map?: string; // where it is: a Google Maps link, or an address to look up there
+  town?: string; // the town it's in, e.g. "Tignes le Lac": compared with the hotel's town
   notes: string;
 }
 
@@ -335,6 +348,8 @@ export interface Trip {
   flights: FlightOption[];
   transfers: TransferOption[];
   hotels: HotelOption[];
+  /** The hotel the group decided on: the comparison then only uses it. null = still comparing. */
+  selectedHotelId?: string | null;
   skiPasses: SkiPassOption[];
   shops: RentalShop[];
   expenses: Expense[];
@@ -379,7 +394,7 @@ export interface Settings {
 }
 
 export interface AppData {
-  version: 9;
+  version: 10;
   settings: Settings;
   friends: Friend[];
   winters: Winter[];

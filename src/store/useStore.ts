@@ -51,6 +51,8 @@ interface Actions {
   /** null clears the override (back to the group default). */
   setFlightChoice: (tripId: string, friendId: string, leg: Leg, choice: LegChoice | null) => void;
   setHotelChoice: (tripId: string, friendId: string, hotelId: string | null) => void;
+  /** Marks the hotel the group decided on (null = back to comparing every hotel). */
+  selectHotel: (tripId: string, hotelId: string | null) => void;
   setPassChoice: (tripId: string, friendId: string, passId: string | null) => void;
   /** A store, 'split' (each item where it's cheapest) or null (the cheapest store). Forgets the items' own stores. */
   setShopChoice: (tripId: string, friendId: string, shopId: string | null) => void;
@@ -291,6 +293,7 @@ export const useStore = create<Store>()(
           passChoice: {},
           shopChoice: {},
           selectedComboId: null,
+          selectedHotelId: null,
           createdAt: new Date().toISOString(),
         };
         set((s) => ({ trips: [...s.trips, trip] }));
@@ -317,6 +320,7 @@ export const useStore = create<Store>()(
             [kind]: (t[kind] as { id: string }[]).filter((o) => o.id !== optionId),
             // a removed option invalidates the chosen combo if it was part of it
             selectedComboId: t.selectedComboId?.split('|').includes(optionId) ? null : t.selectedComboId,
+            selectedHotelId: kind === 'hotels' && t.selectedHotelId === optionId ? null : t.selectedHotelId ?? null,
           })),
         })),
       setFlightChoice: (tripId, friendId, leg, choice) =>
@@ -330,6 +334,15 @@ export const useStore = create<Store>()(
         })),
       setHotelChoice: (tripId, friendId, hotelId) =>
         set((s) => ({ trips: mapById(s.trips, tripId, (t) => ({ ...t, hotelChoice: withKey(t.hotelChoice ?? {}, friendId, hotelId) })) })),
+      selectHotel: (tripId, hotelId) =>
+        set((s) => ({
+          trips: mapById(s.trips, tripId, (t) => {
+            // the chosen combination moves to the selected hotel, keeping its flights and transfers
+            const parts = t.selectedComboId?.split('|');
+            if (hotelId && parts && parts.length >= 4) parts[3] = hotelId;
+            return { ...t, selectedHotelId: hotelId, selectedComboId: parts ? parts.join('|') : t.selectedComboId };
+          }),
+        })),
       setPassChoice: (tripId, friendId, passId) =>
         set((s) => ({ trips: mapById(s.trips, tripId, (t) => ({ ...t, passChoice: withKey(t.passChoice, friendId, passId) })) })),
       setShopChoice: (tripId, friendId, shopId) =>
